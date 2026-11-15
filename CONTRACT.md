@@ -1,0 +1,19 @@
+# Medium publisher tool contract
+
+This is a local stdio MCP. It uses Agent Browser to attach to the existing Chrome login. It does not use Medium's private HTTP endpoints, copy cookies, or launch a separate profile.
+
+- `medium_prepare`: Read a local Markdown file and local PNG, JPEG, GIF, or WebP images. Require descriptive alt text. Produce an immutable local article package, preview, and content hash. No browser changes.
+- `medium_create_draft`: Create one empty draft for a prepared package or return its journaled draft. Record progress before each external mutation. A retry must not create a second draft.
+- `medium_write_next_block`: Paste the initial text, then insert one native code block or upload one image with alt text per call. Progress is journaled. Repeat until all blocks are complete. Interrupted uploads with ambiguous outcomes stop instead of inserting duplicates.
+- `medium_resume_draft`: Reconnect to the package's already-open draft after a browser restart; compare content before continuing.
+- `medium_inspect_draft`: Report the current text, code, image loading and alt text, placeholders, and Medium save errors. Never infer persistence from loaded images.
+- `medium_verify_draft`: Compare the draft with its package, wait for Medium's Saved indicator, then open a separate editor tab to verify server persistence without reloading the working tab. Only an exact match earns a verification receipt.
+- `medium_publish`: Require explicit caller intent (`publish: true`) and an unexpired verification receipt. Recheck content and saved state before opening publication settings, and recheck persisted content before the final Publish click. Subscriber email defaults off. Record the attempt before the final click. Verify the public article. An ambiguous result is recorded and must not be automatically retried.
+- `medium_status`: Report the local package and operation state. No browser changes.
+- `medium_disconnect`: Disconnect the named Agent Browser session without closing the user's Chrome.
+
+All tools return JSON inside MCP text content. Failures set `isError: true` and return an error code, a human-readable message, and recovery advice when available. Browser operations are serialized. No arbitrary JavaScript execution or generic destructive editor tool is exposed.
+
+Supported Markdown includes paragraphs, headings, emphasis, inline code, links, ordered and unordered lists, fenced code, and standalone local images. Unsupported layouts fail preparation instead of silently losing content. Code is compared with whitespace preserved; prose is compared with whitespace normalized. Images are compared in order with dimensions, loading, server image identity, and alt text.
+
+Publishing a new blog is a separate operation from preparing a draft. Authorization to build or test this tool does not publish a story.

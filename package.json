@@ -1,0 +1,19 @@
+{
+  "name": "local-medium-publisher-mcp",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Medium publishing through Agent Browser and the user's existing Chrome session",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test test/*.test.js",
+    "call": "node src/cli.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "zod": "4.6.7",
+    "markdown-it": "15.0.3",
+    "linkedom": "0.18.14"
+  }
+}

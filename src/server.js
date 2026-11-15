@@ -1,0 +1,40 @@
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { z } from 'zod';
+import { prepare } from './prepare.js';
+import { Workflow } from './workflow.js';
+import { exclusive } from './core.js';
+
+export function createServer(workflow = new Workflow()) {
+  const server = new McpServer({ name: 'medium-publisher', version: '1.0.0' });
+  const id = z.string().regex(/^[a-f0-9]{24}$/).describe('package_id returned by medium_prepare');
+  const register = (name, description, inputSchema, action, { readOnly = false, external = true } = {}) => {
+    server.registerTool(name, { description, inputSchema,
+      annotations: { readOnlyHint: readOnly, destructiveHint: false, idempotentHint: !['medium_publish', 'medium_write_next_block'].includes(name), openWorldHint: external } },
+    async args => {
+      try { const value = await exclusive(() => action(args)); return { content: [{ type: 'text', text: JSON.stringify(value) }] }; }
+      catch (error) { return { isError: true, content: [{ type: 'text', text: JSON.stringify({ code: error.code || 'OPERATION_FAILED', message: error.message, recovery: error.recovery }) }] }; }
+    });
+  };
+  register('medium_prepare', 'Prepare a local Markdown article and local images; validate alt text and create an immutable package and HTML preview. No Chrome access.', {
+    title: z.string().trim().min(1).max(200), markdown_path: z.string().min(1), tags: z.array(z.string().trim().min(1).max(25)).max(5).default([])
+  }, args => prepare(args), { external: false });
+  register('medium_create_draft', 'Create one empty draft using the existing Chrome login, or reuse the package’s journaled draft. Never publish. Continue with medium_write_next_block.', { package_id: id }, a => workflow.create(a.package_id));
+  register('medium_write_next_block', 'Resume article insertion: paste text into the empty draft, then insert one native code block or upload one image with alt text per call. Repeat until remaining is zero, then verify. Never replaces existing prose.', { package_id: id }, a => workflow.advance(a.package_id));
+  register('medium_resume_draft', 'Explicitly reconnect a package to its already-open draft after browser restart or uncertain draft creation. Validates content before resuming.', { package_id: id, draft_url: z.string().url() }, a => workflow.resume(a.package_id, a.draft_url));
+  register('medium_inspect_draft', 'Read the working draft and compare text, code indentation, image loading and alt text with the prepared package. Does not prove saving.', { package_id: id }, a => workflow.inspect(a.package_id), { readOnly: true });
+  register('medium_verify_draft', 'Require matching text, native code, all uploaded images, alt text, no markers or save errors; reopen in a separate tab and compare saved content. Returns a receipt valid for 15 minutes.', { package_id: id }, a => workflow.verify(a.package_id), { readOnly: true });
+  register('medium_publish', 'Publish only when the user has requested publication. Requires a recent verification receipt and another saved-content check. Stops on ambiguous outcomes to prevent duplicate publishing. Subscriber email notifications default off.', {
+    package_id: id, publish: z.literal(true), verification_receipt: z.string().uuid(), notify_subscribers: z.boolean().default(false)
+  }, a => workflow.publish(a.package_id, a.verification_receipt, a.notify_subscribers));
+  register('medium_status', 'Read local progress, saved draft URL, remaining operations, and publish result. No browser access.', { package_id: id }, a => workflow.status(a.package_id), { readOnly: true, external: false });
+  register('medium_disconnect', 'Disconnect this package’s named Agent Browser session when work finishes. Leaves the user’s Chrome and draft open.', { package_id: id }, a => workflow.disconnect(a.package_id));
+  return server;
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const server = createServer();
+  await server.connect(new StdioServerTransport());
+  const stop = async () => { await server.close(); process.exit(0); };
+  process.once('SIGINT', stop); process.once('SIGTERM', stop);
+}

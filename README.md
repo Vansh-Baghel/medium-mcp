@@ -97,7 +97,20 @@ Supported: paragraphs, `##` to `####` headings, bold, italics, inline code, link
 ![Request flow through the cache](images/cache-flow.png)
 ```
 
+Alt text is optional, so `![](images/cache-flow.png)` works too.
+
 Not supported: tables, block quotes, nested lists, horizontal rules, raw HTML, remote image URLs, and images inside paragraphs or lists. The title is passed separately, so the body should not start with a `#` heading. Unsupported content fails during preparation instead of being silently dropped.
+
+## Agent skill (optional)
+
+The repo ships a ready-made skill in [skills/medium-publisher](skills/medium-publisher/SKILL.md) that teaches agents the safe workflow: resume instead of restarting, never retry a publish blindly, and stop after verification unless you asked to publish. Copy it into your agent's skills folder:
+
+```sh
+cp -r skills/medium-publisher ~/.claude/skills/   # Claude Code
+cp -r skills/medium-publisher ~/.codex/skills/    # Codex
+```
+
+Personal writing rules (preferred topics, style) can go in an `AGENTS.local.md` file in the repo root. It is gitignored, and the runbook tells agents to read it.
 
 ## Tools
 
@@ -140,3 +153,7 @@ This automates Medium's web editor, so a Medium UI change can break it until the
 ## Contributing
 
 Issues and pull requests are welcome, especially fixes for Medium editor changes. Please run `npm test` before opening a PR.
+
+## License
+
+MIT, see [LICENSE](LICENSE).

@@ -31,7 +31,12 @@ export class Workflow {
     if (state.targetId) {
       await browser.focus(state.targetId);
       if (['creating', 'empty'].includes(state.phase) && !/^https:\/\/medium\.com\/p\/[a-f0-9]+\/edit$/.test(state.url || '')) {
-        const report = await browser.waitEditor(); state.url = report.url; await saveJournal(state);
+        const report = await browser.waitEditor(); state.url = report.url;
+        if (state.phase === 'creating') {
+          if (report.title || report.blocks.length) { await saveJournal(state); throw new WorkflowError('NOT_EMPTY', 'Refusing to overwrite a nonempty editor.'); }
+          state.phase = 'empty'; state.completed = {};
+        }
+        await saveJournal(state);
       }
       await browser.guard(state.url);
       return { ...state, next: 'medium_write_next_block' };

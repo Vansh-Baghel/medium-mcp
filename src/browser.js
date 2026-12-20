@@ -94,20 +94,27 @@ export class AgentBrowser {
   async createCode(name) {
     const codeCount = await this.evaluate(() => document.querySelectorAll('.postArticle-content pre').length);
     await this.command(['click', `.postArticle-content p[name="${name}"]`]);
-    // Collapsed menu items retain client rects. The toggle title reflects the
-    // actual open state, so avoid clicking an invisible code-block control.
-    const menuOpen = await this.evaluate(() => document.querySelector('button[data-action="inline-menu"]')?.getAttribute('title') === 'Close menu');
-    if (!menuOpen) await this.command(['click', 'button[data-action="inline-menu"]']);
-    // Menu items animate from scale(0); clicking before the transition finishes
-    // can hit the toggle instead and close the menu without inserting anything.
-    await this.waitFor(() => this.evaluate(() => {
+    // Medium can ignore the first toggle click while it repositions the "+"
+    // control next to the newly selected paragraph. Check the code button's real
+    // visibility and retry the toggle a few times instead of trusting its title.
+    const codeVisible = () => this.evaluate(() => {
       const button = document.querySelector('button[data-action="inline-menu-code-block"]');
       if (!button) return false;
       const rect = button.getBoundingClientRect();
       if (rect.width < 30 || rect.height < 30) return false;
       const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
       return hit === button || button.contains(hit);
-    }), 'the code insertion menu to open');
+    });
+    await new Promise(r => setTimeout(r, 500));
+    let opened = await codeVisible();
+    for (let attempt = 0; attempt < 3 && !opened; attempt++) {
+      const menuOpen = await this.evaluate(() => document.querySelector('button[data-action="inline-menu"]')?.getAttribute('title') === 'Close menu');
+      if (menuOpen) await this.command(['click', 'button[data-action="inline-menu"]']);
+      await new Promise(r => setTimeout(r, 300));
+      await this.command(['click', 'button[data-action="inline-menu"]']);
+      try { opened = await this.waitFor(codeVisible, 'the code insertion menu to open', 3000); } catch { opened = false; }
+    }
+    if (!opened) throw new WorkflowError('WAIT_FAILED', 'Timed out waiting for the code insertion menu to open.', 'Inspect the draft; do not repeat a mutation blindly.');
     await this.command(['click', 'button[data-action="inline-menu-code-block"]']);
     await this.waitFor(() => this.evaluate(count => document.querySelectorAll('.postArticle-content pre').length === count + 1, codeCount), 'the native code block');
   }

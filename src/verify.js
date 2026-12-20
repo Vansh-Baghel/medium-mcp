@@ -1,9 +1,9 @@
 import { digest, prose, WorkflowError } from './core.js';
 
-// Medium applies smart apostrophes to prose and wraps outbound links. Compare
+// Medium applies smart quotes and apostrophes to prose and wraps outbound links. Compare
 // those representations semantically while keeping native code byte-exact.
 function comparableProse(text) {
-  return prose(text).replace(/[‘’]/g, "'");
+  return prose(text).replace(/[‘’]/g, "'").replace(/[“”]/g, '"');
 }
 function linkDestination(href) {
   try {

@@ -6,7 +6,7 @@ This file is the canonical runbook for an agent using the local `medium-publishe
 
 Before any browser command:
 
-1. Load the Agent Browser skill from `/Users/vansh/.codex/skills/agent-browser/SKILL.md`.
+1. Load the installed Agent Browser skill if your agent has one.
 2. Run `agent-browser skills get core`.
 3. Use a unique named session for this article, normally `medium-publisher-<package_id>`.
 4. Keep all browser work in that named session. Do not use the unnamed shared session.
@@ -17,7 +17,7 @@ The user must already be signed in to Medium in the Chrome profile Agent Browser
 If the `medium-publisher` MCP server is not registered in the current Codex session, register the local stdio server once:
 
 ```sh
-codex mcp add medium-publisher --env AGENT_BROWSER_BIN=/opt/homebrew/bin/agent-browser -- /opt/homebrew/bin/node /Users/vansh/Desktop/medium-publisher-mcp/src/server.js
+codex mcp add medium-publisher -- node /absolute/path/to/medium-mcp/src/server.js
 ```
 
 Use the exposed MCP tools in preference to shelling out to the fallback CLI. The fallback is available from the project directory with `node src/cli.js list` or `node src/cli.js <tool> /absolute/path/arguments.json` when a chat predates the MCP registration.
@@ -26,7 +26,7 @@ Use the exposed MCP tools in preference to shelling out to the fallback CLI. The
 
 Prepare a local Markdown file and any original local image files before calling the MCP tools.
 
-Skip image alt text unless the user explicitly asks for it. Do not generate, add, or edit image alt text by default. If the MCP validator or publishing workflow requires alt text, use Agent Browser directly for the affected steps rather than adding alt text to satisfy the tool. The alt-text requirements described below apply only when the user explicitly requests alt text.
+Alt text is optional. Follow the user's preference: add it when they want it, and leave `![](path)` empty otherwise. When present it must be at most 500 characters.
 
 Supported Markdown is paragraphs, headings, emphasis, inline code, links, ordered lists, unordered lists, fenced code blocks, and standalone local images. Do not use Markdown tables, block quotes, nested lists, horizontal rules, raw HTML blocks, remote image URLs, or images embedded inside paragraphs or lists. A standalone image must look like this:
 
@@ -34,17 +34,29 @@ Supported Markdown is paragraphs, headings, emphasis, inline code, links, ordere
 ![](assets/diagram.png)
 ```
 
-The MCP package validator currently requires every image to have descriptive alt text from 1 to 500 characters, even though Medium's visible editor treats alt text as optional. This is a tooling limitation, not permission to override the user's preference; use the Agent Browser fallback for images without alt text. Keep images local and use PNG, JPEG, GIF, or WebP files. The package validator copies and hashes the images, so do not modify them after preparation.
+Keep images local and use PNG, JPEG, GIF, or WebP files. The package validator copies and hashes the images, so do not modify them after preparation.
 
-Use exactly five relevant Medium topics for every article. The normal five for the PostgreSQL series are:
+## Readable images and diagrams
+
+Medium shows inline images at roughly 680 to 800 pixels wide on desktop and narrower on phones. Design text-bearing images for that size, with balanced typography: readable, but not oversized.
+
+- Build each diagram on a canvas about 900 CSS pixels wide and export it at 2x device scale (about 1800 pixels wide) as PNG. Avoid JPEG for text-heavy images.
+- Size text in proportion to the diagram. On a 900 pixel canvas, a good starting point is a title around 26 to 30 px, main box labels around 18 to 22 px, and secondary notes around 15 to 17 px. These are guidelines, not fixed minimums. Do not inflate labels to 36 to 40 px, and avoid text much below 14 px.
+- Use a clean sans-serif font (Inter, the system UI font, or Arial) in regular or medium weight with strong contrast. Make sure fonts have loaded before export.
+- Keep words in images short: a heading and a few words per box. Put explanations in the article prose.
+- Prefer stacked or two-column layouts over four or more narrow side-by-side columns.
+- If an image looks blurry, check export scale, font rendering, and compression before enlarging text.
+- Preview each image at about 700 pixels wide and at phone width (about 390 pixels) before preparing the package.
+
+Medium allows up to five topics per story. Filling all five usually helps discovery, for example:
 
 ```json
 ["PostgreSQL", "System Design", "Databases", "Backend Development", "Scalability"]
 ```
 
-Choose a different relevant five when the article's subject requires it, but always fill all five topic slots and verify all five after saving.
+Choose topics that match the article and verify them after saving.
 
-Avoid em dashes in article prose. Use commas, parentheses, colons, or separate sentences.
+If an `AGENTS.local.md` file exists next to this one, read it too. It holds the local user's personal writing preferences and is not committed.
 
 ## MCP publishing sequence
 
@@ -89,7 +101,7 @@ Medium UI details that matter:
 
 - Native code blocks must be inserted through Medium's code-block control. Pasting code into a normal paragraph is not equivalent and will fail verification.
 - Wait for the inline add menu to finish opening before clicking the native code-block control. Medium animates those controls.
-- If the image alt-text dialog is covered by Medium's sticky toolbar, scroll the target image near the top of the viewport before opening the dialog. The MCP workflow still requires the alt text to match the local package.
+- If the image alt-text dialog is covered by Medium's sticky toolbar, scroll the target image near the top of the viewport before opening the dialog. When the package has alt text, the workflow requires it to match.
 - Do not select the entire editor or replace the full story after content has been pasted. That can duplicate blocks and invalidate the journal.
 
 ### 4. Verify saved persistence
@@ -101,7 +113,7 @@ Verification requires all of the following:
 - The title and prose match the package.
 - Lists and links match.
 - Native code blocks match byte-for-byte, including indentation and blank lines.
-- Every image is loaded from HTTPS, has dimensions, and matches the uploaded image identity and package alt text.
+- Every image is loaded from HTTPS, has dimensions, and matches the uploaded image identity and any package alt text.
 - No package markers remain.
 - Medium shows Saved.
 - A separate editor tab reopens the same saved content.
@@ -158,7 +170,7 @@ The local package journal is the source of truth for the current phase, draft UR
 
 ## Useful local commands
 
-From `/Users/vansh/Desktop/medium-publisher-mcp`:
+From the repository root:
 
 ```sh
 npm ci --ignore-scripts

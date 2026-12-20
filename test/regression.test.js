@@ -108,11 +108,16 @@ test('ambiguous creation cannot create duplicate drafts', async () => {
 test('cross-process lock rejects overlapping operations', async () => {
   await exclusive(async () => { await assert.rejects(exclusive(async () => {}), { code: 'BUSY' }); });
 });
-test('preflight rejects missing alt, remote image URLs, nested layouts and missing files', async () => {
-  for (const source of ['![](diagram.png)', '![Alt](https://example.com/image.png)', '![Alt](missing.png)', '## Heading\n\n| a | b |\n|---|---|\n| 1 | 2 |', '- outer\n  - inner', 'Text ![Alt](diagram.png)']) {
+test('preflight rejects overlong alt, remote image URLs, nested layouts and missing files', async () => {
+  for (const source of [`![${'a'.repeat(501)}](diagram.png)`, '![Alt](https://example.com/image.png)', '![Alt](missing.png)', '## Heading\n\n| a | b |\n|---|---|\n| 1 | 2 |', '- outer\n  - inner', 'Text ![Alt](diagram.png)']) {
     await writeFile(join(temp, 'bad.md'), source);
     await assert.rejects(prepare({ title: 'Invalid', markdown_path: join(temp, 'bad.md') }));
   }
+});
+test('images without alt text are accepted', async () => {
+  await writeFile(join(temp, 'noalt.md'), 'Intro\n\n![](diagram.png)');
+  const ok = await prepare({ title: 'No alt', markdown_path: join(temp, 'noalt.md') });
+  assert.equal(ok.images, 1);
 });
 test('modified prepared assets are rejected before browser access', async () => {
   await writeFile(pkg.images[0].file, Buffer.from('changed'));

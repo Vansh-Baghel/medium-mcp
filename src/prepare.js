@@ -29,10 +29,11 @@ export async function prepare({ title, markdown_path, tags = [] }) {
     }
     const images = token.children?.filter(child => child.type === 'image') || [];
     if (!images.length) continue;
-    if (token.level !== 1 || token.children.filter(child => child.type !== 'softbreak' && child.content?.trim() !== '').length !== 1 || images.length !== 1) fail('Each image must be alone in its own paragraph, outside lists.');
+    if (token.level !== 1 || token.children.filter(child => child.type === 'image' || (child.type !== 'softbreak' && child.content?.trim() !== '')).length !== 1 || images.length !== 1) fail('Each image must be alone in its own paragraph, outside lists.');
     const image = images[0];
     const alt = prose(image.content);
-    if (!alt || alt.length > 500) fail('Every image needs descriptive alt text between 1 and 500 characters: ![description](images/file.png).');
+    // Alt text is optional (user preference); when present it must fit Medium's 500-character limit.
+    if (alt.length > 500) fail('Image alt text must be at most 500 characters.');
     const src = decodeURIComponent(image.attrGet('src'));
     if (/^[a-z]+:|^\/\//i.test(src)) fail('Use local image files. Remote image links are not uploaded reliably by Medium.');
     const file = resolve(dirname(sourcePath), src);

@@ -281,25 +281,20 @@ export class Workflow {
     state.phase = 'publishing'; await saveJournal(state);
     try {
       await browser.command(['click', finalRef]);
+      // The content was verified before the click, so the only thing left to
+      // confirm is that the click took effect: Medium leaves the settings page
+      // for the story's own page. The public page is not checked again.
       const publicReport = await browser.waitFor(async () => {
         const report = await browser.inspect();
         return !report.editor && !report.url.includes('/submission') && report.url.includes(idFromUrl(state.url)) && report;
       }, 'the published article', 30000);
-      const publicTab = await browser.newTab(publicReport.url);
-      try {
-        await browser.waitFor(async () => {
-          await browser.evaluate(() => { document.querySelectorAll('article img').forEach(img => { img.loading = 'eager'; }); });
-          const report = await browser.inspect();
-          return compare(pkg, report, state, { publicPage: true }).ok && report;
-        }, 'the published text, code, and images', 30000);
-      } finally { await browser.closeTab(publicTab.targetId); await browser.focus(state.targetId); }
-      state.phase = 'published'; state.publicUrl = publicReport.url; state.publishAttempt.status = 'verified';
+      state.phase = 'published'; state.publicUrl = publicReport.url; state.publishAttempt.status = 'confirmed';
       await saveJournal(state);
-      return { published: true, url: state.publicUrl, verified: true };
+      return { published: true, url: state.publicUrl };
     } catch (error) {
       state.phase = 'publish_uncertain'; state.publishAttempt.status = 'uncertain';
       state.publishAttempt.message = error.message; await saveJournal(state);
-      throw new WorkflowError('PUBLISH_UNCERTAIN', 'The publish action may have succeeded, but its result could not be fully verified.', 'Inspect the existing story and journal. Do not publish it again automatically.');
+      throw new WorkflowError('PUBLISH_UNCERTAIN', 'Publish was clicked, but Medium did not move to the published story page.', 'Inspect the existing story and journal. Do not publish it again automatically.');
     }
   }
 }

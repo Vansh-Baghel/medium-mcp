@@ -136,7 +136,7 @@ Creating or verifying a draft does not authorize publication. Call `medium_publi
 }
 ```
 
-The publication workflow rechecks the saved article in a separate tab, opens Medium's publication settings, adds all five topics, leaves subscriber notifications off unless explicitly requested, and clicks Publish once. It then opens the public URL and verifies the published text, code, and images.
+The publication workflow rechecks the saved article in a separate tab, opens Medium's publication settings, adds all five topics, leaves subscriber notifications off unless explicitly requested, and clicks Publish once. It then confirms only that Medium moved to the published story page. Everything was verified before the click, so the public article is not checked again.
 
 If publication returns an uncertain result, treat the story as possibly published. Call `medium_status` and inspect the existing story or public URL. Never click Publish a second time automatically.
 

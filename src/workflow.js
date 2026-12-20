@@ -155,6 +155,18 @@ export class Workflow {
     await saveJournal(newState);
     return { package_id: id, inserted: expected.kind, remaining: pkg.blocks.filter(b => b.marker && !newState.completed[b.marker]).length };
   }
+  // Runs the same single-step advance repeatedly, so every per-block check and
+  // journal write still applies. A failure stops the loop where it happened.
+  async advanceAll(id) {
+    const pkg = await loadPackage(id);
+    const steps = [];
+    for (let i = 0; i < pkg.codes.length + pkg.images.length + 3; i++) {
+      const result = await this.advance(id);
+      if (result.inserted) steps.push(result.inserted);
+      if (result.phase === 'content_complete') return { package_id: id, phase: 'content_complete', inserted: steps, next: 'medium_verify_draft' };
+    }
+    throw new WorkflowError('STATE_MISMATCH', 'Insertion did not finish in the expected number of steps.', 'Call medium_status and inspect the draft.');
+  }
   async verify(id) {
     const { pkg, state, browser } = await this.context(id);
     const report = await browser.waitFor(async () => {

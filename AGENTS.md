@@ -86,7 +86,7 @@ If the tool reports a timeout during creation, call `medium_status` and inspect 
 
 ### 3. Write the article incrementally
 
-Call `medium_write_next_block` repeatedly with the same `package_id` until its result reports zero remaining blocks or `content_complete`.
+Call `medium_write_next_block` with `all: true` to insert everything in one call. It stops at the first problem with progress journaled; calling it again resumes. Without `all`, call it repeatedly until it reports `content_complete`.
 
 The first call pastes the prose into the empty editor. Later calls perform exactly one mutation at a time: either one native Medium code block or one uploaded image with its alt text. The workflow journals progress before each external mutation and checks the result afterward.
 

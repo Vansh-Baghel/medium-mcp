@@ -124,3 +124,13 @@ test('modified prepared assets are rejected before browser access', async () => 
   await assert.rejects(loadPackage(pkg.id), { code: 'IMAGE_CHANGED' });
 });
 test.after(async () => { await rm(temp, { recursive: true, force: true }); });
+test('advanceAll repeats single steps until content is complete', async () => {
+  const { Workflow } = await import('../src/workflow.js');
+  const wf = new Workflow();
+  const results = [{ phase: 'writing', inserted: 'article text' }, { inserted: 'image' }, { inserted: 'code' }, { phase: 'content_complete' }];
+  wf.advance = async () => results.shift();
+  const fresh = await prepare({ title: 'All', markdown_path: join(temp, 'noalt.md') });
+  const out = await wf.advanceAll(fresh.package_id);
+  assert.deepEqual(out.inserted, ['article text', 'image', 'code']);
+  assert.equal(out.phase, 'content_complete');
+});

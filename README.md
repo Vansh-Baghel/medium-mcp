@@ -82,7 +82,7 @@ System Design, Backend Development, and Scalability. Verify it, but don't publis
 
 Behind the scenes the agent runs this sequence:
 
-1. `medium_prepare` validates the Markdown and images and builds an immutable package with an HTML preview. No browser access.
+1. `medium_prepare` validates the Markdown and images and builds an immutable package. No browser access.
 2. `medium_create_draft` opens one new empty draft in your Chrome.
 3. `medium_write_next_block` with `all: true` pastes the text and inserts every code block and image in one call. Without `all`, it does one block per call.
 4. `medium_verify_draft` waits for Medium's "Saved" state, reopens the draft in a second tab, and compares it with the package. A match returns a receipt valid for 15 minutes.
@@ -118,7 +118,7 @@ Personal writing rules (preferred topics, style) can go in an `AGENTS.local.md` 
 
 | Tool | What it does |
 | --- | --- |
-| `medium_prepare` | Validate Markdown and images, build the package and preview |
+| `medium_prepare` | Validate Markdown and images, build the package |
 | `medium_create_draft` | Create one empty draft, or reuse the one already journaled |
 | `medium_write_next_block` | Insert the text, then one code block or image per call |
 | `medium_inspect_draft` | Compare the open draft with the package |

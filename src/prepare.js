@@ -75,11 +75,7 @@ export async function prepare({ title, markdown_path, tags = [] }) {
   }
   const result = { id, hash, title, tags, sourcePath, html, blocks, images, codes };
   await writeJson(join(folder(id), 'package.json'), result);
-  let preview = html;
-  for (const code of codes) preview = preview.replace(`<p>${code.marker}</p>`, `<pre><code>${escape(code.text)}</code></pre>`);
-  for (const image of images) preview = preview.replace(`<p>${image.marker}</p>`, `<figure><img src="assets/${images.indexOf(image)}${image.ext}" alt="${escape(image.alt)}"><figcaption>${escape(image.alt)}</figcaption></figure>`);
-  await writeFile(join(folder(id), 'preview.html'), `<!doctype html><meta charset="utf-8"><title>${escape(title)}</title><style>body{max-width:760px;margin:50px auto;font:19px/1.6 system-ui}img{max-width:100%}pre{white-space:pre-wrap;padding:20px;background:#f3f3f3;font-size:14px}figcaption{font-size:14px}</style>${preview}`, { mode: 0o600 });
-  return { package_id: id, title, blocks: blocks.length, images: images.length, code_blocks: codes.length, preview: join(folder(id), 'preview.html') };
+  return { package_id: id, title, blocks: blocks.length, images: images.length, code_blocks: codes.length };
 }
 
 export async function loadPackage(id) {

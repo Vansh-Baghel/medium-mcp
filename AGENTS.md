@@ -72,9 +72,7 @@ Call `medium_prepare` with an absolute Markdown path, title, and five topics:
 }
 ```
 
-Record the returned `package_id`. The package contains the parsed blocks, copied image assets, code blocks, a preview, and a content hash under `~/.local/share/medium-publisher-mcp/` unless `MEDIUM_PUBLISHER_STATE` overrides that directory.
-
-Before opening Chrome, inspect the generated preview when the article contains images or code. Confirm that the title, image order, code indentation, links, and final paragraph are present.
+Record the returned `package_id`. The package contains the parsed blocks, copied image assets, code blocks, and a content hash under `~/.local/share/medium-publisher-mcp/` unless `MEDIUM_PUBLISHER_STATE` overrides that directory.
 
 ### 2. Create or reuse one Medium draft
 

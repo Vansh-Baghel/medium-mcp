@@ -2,7 +2,7 @@
 
 This is a local stdio MCP. It uses Agent Browser to attach to the existing Chrome login. It does not use Medium's private HTTP endpoints, copy cookies, or launch a separate profile.
 
-- `medium_prepare`: Read a local Markdown file and local PNG, JPEG, GIF, or WebP images. Alt text is optional (at most 500 characters). Produce an immutable local article package, preview, and content hash. No browser changes.
+- `medium_prepare`: Read a local Markdown file and local PNG, JPEG, GIF, or WebP images. Alt text is optional (at most 500 characters). Produce an immutable local article package and content hash. No browser changes.
 - `medium_create_draft`: Create one empty draft for a prepared package or return its journaled draft. Record progress before each external mutation. A retry must not create a second draft.
 - `medium_write_next_block`: Paste the initial text, then insert one native code block or upload one image (with its alt text, if any) per call. Progress is journaled. Repeat until all blocks are complete. Interrupted uploads with ambiguous outcomes stop instead of inserting duplicates.
 - `medium_resume_draft`: Reconnect to the package's already-open draft after a browser restart; compare content before continuing.

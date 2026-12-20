@@ -16,7 +16,7 @@ export function createServer(workflow = new Workflow()) {
       catch (error) { return { isError: true, content: [{ type: 'text', text: JSON.stringify({ code: error.code || 'OPERATION_FAILED', message: error.message, recovery: error.recovery }) }] }; }
     });
   };
-  register('medium_prepare', 'Prepare a local Markdown article and local images; validate them and create an immutable package and HTML preview. No Chrome access.', {
+  register('medium_prepare', 'Prepare a local Markdown article and local images; validate them and create an immutable package. No Chrome access.', {
     title: z.string().trim().min(1).max(200), markdown_path: z.string().min(1), tags: z.array(z.string().trim().min(1).max(25)).max(5).default([])
   }, args => prepare(args), { external: false });
   register('medium_create_draft', 'Create one empty draft using the existing Chrome login, or reuse the package’s journaled draft. Never publish. Continue with medium_write_next_block.', { package_id: id }, a => workflow.create(a.package_id));

@@ -153,7 +153,7 @@ When the user gives an existing Medium settings URL, such as `https://medium.com
 3. Keep existing relevant topics. Use `Add a topic...` or `Add more topics...` to add missing topics one at a time.
 4. After each selection, take a fresh snapshot because Medium changes the combobox label and element references.
 5. Reload the settings page and verify exactly five `Remove <topic>` controls are present.
-6. Detach the session when you are done, or let it time out.
+6. Close the session when you are done. Do not rely on an idle timeout, because combined with `--auto-connect` it can leave the session attached to a headless browser.
 
 Do not use the editor's story body workflow to change topics on an already published story. Do not delete an existing topic merely to make room unless the user asks for replacement.
 

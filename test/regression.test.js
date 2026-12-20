@@ -11,7 +11,7 @@ const { prepare, loadPackage } = await import('../src/prepare.js');
 const { inspectDocument } = await import('../src/dom.js');
 const { compare, fingerprint, assertPublishAllowed } = await import('../src/verify.js');
 const { Workflow } = await import('../src/workflow.js');
-const { saveJournal, exclusive } = await import('../src/core.js');
+const { saveJournal, exclusive, WorkflowError } = await import('../src/core.js');
 
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aL1sAAAAASUVORK5CYII=', 'base64');
 await writeFile(join(temp, 'diagram.png'), png);
@@ -135,4 +135,13 @@ test('advanceAll repeats single steps, then verifies', async () => {
   assert.deepEqual(out.inserted, ['article text', 'image', 'code']);
   assert.equal(out.phase, 'verified');
   assert.equal(out.verification_receipt, 'r');
+});
+test('advanceAll tells the agent not to rewrite when only verification fails', async () => {
+  const { Workflow } = await import('../src/workflow.js');
+  const wf = new Workflow();
+  const results = [{ phase: 'writing', inserted: 'article text' }, { phase: 'content_complete' }];
+  wf.advance = async () => results.shift();
+  wf.verify = async () => { throw new WorkflowError('WAIT_FAILED', 'Timed out waiting for Medium to show Saved.'); };
+  const fresh = await prepare({ title: 'All fail', markdown_path: join(temp, 'noalt.md') });
+  await assert.rejects(wf.advanceAll(fresh.package_id), error => error.code === 'WAIT_FAILED' && /do not write the content again/.test(error.recovery));
 });

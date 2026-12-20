@@ -13,7 +13,7 @@ test('real stdio transport lists tools, rejects invalid publishing inputs and re
   await client.connect(new StdioClientTransport({ command: process.execPath, args: [fileURLToPath(new URL('../src/server.js', import.meta.url))], env: { ...process.env, MEDIUM_PUBLISHER_STATE: state }, stderr: 'pipe' }));
   try {
     const { tools } = await client.listTools();
-    assert.equal(tools.length, 10);
+    assert.equal(tools.length, 11);
     assert.equal(tools.some(t => /evaluate|editor-action/.test(t.name)), false);
     const invalid = await client.callTool({ name: 'medium_publish', arguments: { package_id: 'a'.repeat(24), publish: false, verification_receipt: 'bad' } });
     assert.equal(invalid.isError, true);

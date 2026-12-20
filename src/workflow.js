@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
-import { AgentBrowser, EDIT_URL } from './browser.js';
+import { AgentBrowser, EDIT_URL, SHARED_SESSION } from './browser.js';
 import { loadPackage, prepare } from './prepare.js';
 import { journal, saveJournal, folder, writeJson, WorkflowError } from './core.js';
 import { compare, assertMatch, fingerprint, assertPublishAllowed } from './verify.js';
@@ -9,8 +9,8 @@ export class Workflow {
   constructor(browserFactory = session => new AgentBrowser(session)) { this.browserFactory = browserFactory; }
   async context(id, focus = true) {
     const pkg = await loadPackage(id), state = await journal(id);
-    const browser = this.browserFactory(state.session || `medium-publisher-${id}`);
-    if (!state.session) { state.session = browser.session; await saveJournal(state); }
+    const browser = this.browserFactory(SHARED_SESSION);
+    if (state.session !== browser.session) { state.session = browser.session; await saveJournal(state); }
     await browser.connect();
     if (focus && state.targetId) {
       await browser.focus(state.targetId);
@@ -179,7 +179,8 @@ export class Workflow {
   // Everything from Markdown to a verified draft in one call. No step in between
   // needs a decision, and the package ID is a hash of the article, so calling
   // this again with the same article resumes the same draft instead of making
-  // a new one. The browser session is detached at the end either way.
+  // a new one. The shared browser session stays attached so the next article
+  // does not trigger Chrome's permission prompt; it detaches on medium_disconnect or server shutdown.
   async draftArticle(args) {
     const { package_id: id } = await prepare(args);
     try {
@@ -190,9 +191,17 @@ export class Workflow {
     } catch (error) {
       if (error instanceof WorkflowError) error.recovery = `package_id ${id}. ${error.recovery || ''} Calling medium_draft_article again with the same article resumes this draft.`.trim();
       throw error;
-    } finally {
-      await this.disconnect(id).catch(() => {});
     }
+  }
+  // Several articles in one call, one after another, over the same browser
+  // connection. A failure is recorded and the remaining articles still run.
+  async draftArticles(articles) {
+    const results = [];
+    for (const article of articles) {
+      try { results.push({ title: article.title, ok: true, ...(await this.draftArticle(article)) }); }
+      catch (error) { results.push({ title: article.title, ok: false, code: error.code || 'OPERATION_FAILED', message: error.message, recovery: error.recovery }); }
+    }
+    return { drafted: results.filter(r => r.ok).length, failed: results.filter(r => !r.ok).length, results };
   }
   async verify(id) {
     const { pkg, state, browser } = await this.context(id);
@@ -220,9 +229,10 @@ export class Workflow {
     await writeJson(join(folder(id), 'verification.json'), { at: new Date().toISOString(), persisted, validation: compare(pkg, persisted, state) });
     return { package_id: id, url: state.url, saved_and_reopened: true, images: pkg.images.length, code_blocks: pkg.codes.length, verification_receipt: state.receipt.token };
   }
+  async disconnectShared() { await this.browserFactory(SHARED_SESSION).disconnect(); }
   async disconnect(id) {
     const state = await journal(id);
-    if (state.session) await this.browserFactory(state.session).disconnect();
+    await this.disconnectShared();
     return { disconnected: true, chrome_closed: false };
   }
   async publish(id, receipt, notifySubscribers = false) {

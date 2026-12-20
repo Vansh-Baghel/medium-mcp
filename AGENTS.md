@@ -8,9 +8,8 @@ Before any browser command:
 
 1. Load the installed Agent Browser skill if your agent has one.
 2. Run `agent-browser skills get core`.
-3. Use a unique named session for this article, normally `medium-publisher-<package_id>`.
-4. Keep all browser work in that named session. Do not use the unnamed shared session.
-5. Close the named session with `medium_disconnect` after the draft or publication work finishes. This disconnects Agent Browser and leaves the user's Chrome open.
+3. The MCP uses one Agent Browser session, `medium-publisher`, for every article, so Chrome asks for remote-debugging permission at most once while it stays attached. Do not drive Medium from the unnamed shared session.
+4. The session stays attached until the MCP server stops. Call `medium_disconnect` to detach immediately. Either way the user's Chrome and drafts stay open.
 
 The user must already be signed in to Medium in the Chrome profile Agent Browser attaches to. Never ask for or copy the user's Medium cookies or password.
 
@@ -60,7 +59,9 @@ If an `AGENTS.local.md` file exists next to this one, read it too. It holds the 
 
 ## MCP publishing sequence
 
-Normal path: call `medium_draft_article` once with `title`, an absolute `markdown_path`, and the topics as `tags`. It prepares, creates or reuses the draft, inserts all content, verifies the saved draft, and detaches the browser. It returns `package_id`, the draft `url`, and the `verification_receipt`. If it fails, call it again with the same article to resume; if only the final check failed, call `medium_verify_draft`. Then call `medium_publish` only if the user asked to publish.
+Normal path: call `medium_draft_article` once with `title`, an absolute `markdown_path`, and the topics as `tags`. It prepares, creates or reuses the draft, inserts all content, verifies the saved draft. It returns `package_id`, the draft `url`, and the `verification_receipt`. If it fails, call it again with the same article to resume; if only the final check failed, call `medium_verify_draft`. Then call `medium_publish` only if the user asked to publish.
+
+For several articles, call `medium_draft_articles` once with the list. Never call the drafting tools in parallel: the server runs one operation at a time and rejects overlaps as `BUSY`. Receipts expire after 15 minutes, so re-run `medium_verify_draft` before publishing an article drafted earlier in a long batch.
 
 The numbered steps below are the same pipeline split into individual tools. Use them for recovery or debugging.
 
@@ -141,7 +142,7 @@ If publication returns an uncertain result, treat the story as possibly publishe
 
 ### 6. Disconnect
 
-Call `medium_disconnect` with the `package_id` after the final verification or after recovering an uncertain operation. This closes the named Agent Browser session without closing the user's Chrome.
+Optional. Call `medium_disconnect` to detach the shared Agent Browser session immediately; otherwise it detaches when the MCP server stops. This never closes the user's Chrome.
 
 ## Updating topics on an existing published story
 
@@ -152,7 +153,7 @@ When the user gives an existing Medium settings URL, such as `https://medium.com
 3. Keep existing relevant topics. Use `Add a topic...` or `Add more topics...` to add missing topics one at a time.
 4. After each selection, take a fresh snapshot because Medium changes the combobox label and element references.
 5. Reload the settings page and verify exactly five `Remove <topic>` controls are present.
-6. Close the named session when verification is complete.
+6. Detach the session when you are done, or let it time out.
 
 Do not use the editor's story body workflow to change topics on an already published story. Do not delete an existing topic merely to make room unless the user asks for replacement.
 

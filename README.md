@@ -86,9 +86,9 @@ The agent makes one call, `medium_draft_article`, which runs the whole pipeline:
 2. Opens one new draft in your Chrome, or reuses the draft already started for this article.
 3. Pastes the text, then inserts every code block and image in place.
 4. Waits for Medium's "Saved" state, reopens the draft in a second tab, and compares it with your Markdown. A match returns a receipt valid for 15 minutes.
-5. Detaches from Chrome, leaving your browser and the draft open.
-
 A typical article takes well under a minute. If anything fails, calling it again with the same article resumes the same draft. `medium_publish` runs only when you ask, with that receipt.
+
+For several articles, the agent calls `medium_draft_articles` with the whole list. It drafts them one after another over a single Chrome connection, so Chrome asks for remote-debugging permission at most once, and one failed article does not stop the others. All work shares one Agent Browser session, `medium-publisher`, which stays attached between articles until the MCP server stops or `medium_disconnect` is called.
 
 The individual steps (`medium_prepare`, `medium_create_draft`, `medium_write_next_block`, `medium_verify_draft`, `medium_disconnect`) are still exposed for debugging, and `medium_status`, `medium_inspect_draft`, and `medium_resume_draft` help recover after an interruption, such as a closed tab or a restarted browser.
 
@@ -120,6 +120,7 @@ Personal writing rules (preferred topics, style) can go in an `AGENTS.local.md` 
 | Tool | What it does |
 | --- | --- |
 | `medium_draft_article` | **Main tool.** Markdown to verified draft in one call |
+| `medium_draft_articles` | The same for a list of articles, one after another |
 | `medium_prepare` | Validate Markdown and images, build the package |
 | `medium_create_draft` | Create one empty draft, or reuse the one already journaled |
 | `medium_write_next_block` | Insert the text, then one code block or image per call |
@@ -128,7 +129,7 @@ Personal writing rules (preferred topics, style) can go in an `AGENTS.local.md` 
 | `medium_publish` | Publish with a valid receipt and `publish: true` |
 | `medium_resume_draft` | Reconnect to an existing draft after a restart |
 | `medium_status` | Show local progress and the draft URL |
-| `medium_disconnect` | Detach the browser session |
+| `medium_disconnect` | Detach the browser now (otherwise it detaches when the MCP server stops) |
 
 Full tool contracts are in [CONTRACT.md](CONTRACT.md). The step-by-step runbook agents follow, including error recovery, is in [AGENTS.md](AGENTS.md).
 
@@ -138,6 +139,7 @@ Full tool contracts are in [CONTRACT.md](CONTRACT.md). The step-by-step runbook 
 | --- | --- | --- |
 | `AGENT_BROWSER_BIN` | `agent-browser` | Path to the Agent Browser binary |
 | `MEDIUM_PUBLISHER_STATE` | `~/.local/share/medium-publisher-mcp` | Where packages and journals are stored |
+| `MEDIUM_PUBLISHER_SESSION` | `medium-publisher` | Agent Browser session shared by all articles |
 
 ## Without an MCP client
 

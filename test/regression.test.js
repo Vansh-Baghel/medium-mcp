@@ -145,18 +145,40 @@ test('advanceAll tells the agent not to rewrite when only verification fails', a
   const fresh = await prepare({ title: 'All fail', markdown_path: join(temp, 'noalt.md') });
   await assert.rejects(wf.advanceAll(fresh.package_id), error => error.code === 'WAIT_FAILED' && /do not write the content again/.test(error.recovery));
 });
-test('draftArticle prepares, creates, writes, verifies and always detaches', async () => {
+test('draftArticle prepares, creates, writes and verifies, keeping the browser attached', async () => {
   const wf = new Workflow();
   const calls = [];
   wf.create = async id => { calls.push('create'); return { package_id: id }; };
   wf.advanceAll = async id => { calls.push('write+verify'); return { package_id: id, phase: 'verified', verification_receipt: 'r' }; };
   wf.disconnect = async () => { calls.push('disconnect'); };
   const out = await wf.draftArticle({ title: 'One call', markdown_path: join(temp, 'noalt.md') });
-  assert.deepEqual(calls, ['create', 'write+verify', 'disconnect']);
+  assert.deepEqual(calls, ['create', 'write+verify']);
   assert.equal(out.verification_receipt, 'r');
   const again = await wf.draftArticle({ title: 'One call', markdown_path: join(temp, 'noalt.md') });
   assert.equal(again.package_id, out.package_id);
   wf.advanceAll = async () => { throw new WorkflowError('WAIT_FAILED', 'Timed out.'); };
   await assert.rejects(wf.draftArticle({ title: 'One call', markdown_path: join(temp, 'noalt.md') }), e => e.recovery.includes(out.package_id));
-  assert.equal(calls.at(-1), 'disconnect');
+  assert.equal(calls.includes('disconnect'), false);
+});
+test('draftArticles runs every article in order and keeps going after a failure', async () => {
+  const wf = new Workflow();
+  const seen = [];
+  wf.draftArticle = async a => { seen.push(a.title); if (a.title === 'B') throw new WorkflowError('UPLOAD_UNCERTAIN', 'Upload unclear.'); return { package_id: a.title, verification_receipt: 'r' }; };
+  const out = await wf.draftArticles([{ title: 'A' }, { title: 'B' }, { title: 'C' }]);
+  assert.deepEqual(seen, ['A', 'B', 'C']);
+  assert.equal(out.drafted, 2); assert.equal(out.failed, 1);
+  assert.equal(out.results[1].code, 'UPLOAD_UNCERTAIN');
+});
+test('connect discards a headless browser and refuses to work in one', async () => {
+  const { AgentBrowser } = await import('../src/browser.js');
+  const make = headlessRuns => {
+    const b = new AgentBrowser('test'); const calls = []; let runs = 0;
+    b.command = async args => { calls.push(args.includes('close') ? 'close' : 'attach'); return {}; };
+    b.evaluate = async () => runs++ < headlessRuns;
+    return { b, calls };
+  };
+  const once = make(1); await once.b.connect();
+  assert.deepEqual(once.calls, ['attach', 'close', 'attach']);
+  const stuck = make(5);
+  await assert.rejects(stuck.b.connect(), { code: 'NOT_ATTACHED' });
 });

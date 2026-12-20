@@ -6,6 +6,12 @@ import { WorkflowError } from './core.js';
 
 export const EDIT_URL = /^https:\/\/medium\.com\/p\/[a-f0-9]+\/edit$/;
 export const NEW_URL = 'https://medium.com/new-story';
+// Every article shares one Agent Browser session. Each new connection to Chrome
+// can trigger Chrome's remote-debugging permission prompt, so the session stays
+// attached between articles until medium_disconnect or server shutdown.
+// (Do not add --idle-timeout: with --auto-connect it leaves later commands on a
+// headless browser instead of the user's Chrome.)
+export const SHARED_SESSION = process.env.MEDIUM_PUBLISHER_SESSION || 'medium-publisher';
 
 export class AgentBrowser {
   constructor(session) { this.session = session; }
@@ -31,7 +37,22 @@ export class AgentBrowser {
   async evaluate(fn, ...args) {
     return (await this.command(['eval', '--stdin'], `(${fn.toString()})(...${JSON.stringify(args)})`)).result;
   }
-  async connect() { return this.command(['--auto-connect', '--pin-tab', 'tab', 'list']); }
+  // Unpinned so the shared session can see and switch to any draft tab,
+  // including drafts opened earlier or reopened by hand. Every operation is
+  // serialized and switches to the journaled draft tab by target ID first.
+  // If the session was ever started without --auto-connect, Agent Browser keeps
+  // driving its own headless browser and ignores later --auto-connect flags.
+  // Detect that, discard it and reattach once, so work never lands in the
+  // wrong browser.
+  async connect() {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await this.command(['--auto-connect', '--no-pin-tab', 'tab', 'list']);
+      const headless = await this.evaluate(() => navigator.userAgent.includes('HeadlessChrome'));
+      if (!headless) return;
+      await this.command(['close']).catch(() => {});
+    }
+    throw new WorkflowError('NOT_ATTACHED', 'Agent Browser is running its own browser instead of your Chrome.', "Make sure Chrome is open and approve its remote-debugging prompt if it is showing, then retry.");
+  }
   async tabs() { return (await this.command(['tab', 'list'])).tabs; }
   async focus(targetId) {
     const tab = (await this.tabs()).find(tab => tab.targetId === targetId);

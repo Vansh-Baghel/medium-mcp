@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { AgentBrowser, EDIT_URL } from './browser.js';
-import { loadPackage } from './prepare.js';
+import { loadPackage, prepare } from './prepare.js';
 import { journal, saveJournal, folder, writeJson, WorkflowError } from './core.js';
 import { compare, assertMatch, fingerprint, assertPublishAllowed } from './verify.js';
 
@@ -175,6 +175,24 @@ export class Workflow {
       }
     }
     throw new WorkflowError('STATE_MISMATCH', 'Insertion did not finish in the expected number of steps.', 'Call medium_status and inspect the draft.');
+  }
+  // Everything from Markdown to a verified draft in one call. No step in between
+  // needs a decision, and the package ID is a hash of the article, so calling
+  // this again with the same article resumes the same draft instead of making
+  // a new one. The browser session is detached at the end either way.
+  async draftArticle(args) {
+    const { package_id: id } = await prepare(args);
+    try {
+      const state = await journal(id);
+      if (state.phase === 'published') return { package_id: id, already_published: true, url: state.publicUrl };
+      await this.create(id);
+      return await this.advanceAll(id);
+    } catch (error) {
+      if (error instanceof WorkflowError) error.recovery = `package_id ${id}. ${error.recovery || ''} Calling medium_draft_article again with the same article resumes this draft.`.trim();
+      throw error;
+    } finally {
+      await this.disconnect(id).catch(() => {});
+    }
   }
   async verify(id) {
     const { pkg, state, browser } = await this.context(id);

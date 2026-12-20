@@ -60,6 +60,10 @@ If an `AGENTS.local.md` file exists next to this one, read it too. It holds the 
 
 ## MCP publishing sequence
 
+Normal path: call `medium_draft_article` once with `title`, an absolute `markdown_path`, and the topics as `tags`. It prepares, creates or reuses the draft, inserts all content, verifies the saved draft, and detaches the browser. It returns `package_id`, the draft `url`, and the `verification_receipt`. If it fails, call it again with the same article to resume; if only the final check failed, call `medium_verify_draft`. Then call `medium_publish` only if the user asked to publish.
+
+The numbered steps below are the same pipeline split into individual tools. Use them for recovery or debugging.
+
 ### 1. Prepare an immutable package
 
 Call `medium_prepare` with an absolute Markdown path, title, and five topics:

@@ -19,6 +19,9 @@ export function createServer(workflow = new Workflow()) {
   register('medium_prepare', 'Prepare a local Markdown article and local images; validate them and create an immutable package. No Chrome access.', {
     title: z.string().trim().min(1).max(200), markdown_path: z.string().min(1), tags: z.array(z.string().trim().min(1).max(25)).max(5).default([])
   }, args => prepare(args), { external: false });
+  register('medium_draft_article', 'Main tool. Turn a local Markdown article into a verified Medium draft in one call: validate, create (or reuse) the draft in the existing Chrome login, insert all text, code blocks and images, then reopen the saved draft and verify it. Returns package_id, draft url and verification_receipt for medium_publish. Never publishes. Calling it again with the same article resumes the same draft.', {
+    title: z.string().trim().min(1).max(200), markdown_path: z.string().min(1), tags: z.array(z.string().trim().min(1).max(25)).max(5).default([])
+  }, args => workflow.draftArticle(args));
   register('medium_create_draft', 'Create one empty draft using the existing Chrome login, or reuse the package’s journaled draft. Never publish. Continue with medium_write_next_block.', { package_id: id }, a => workflow.create(a.package_id));
   register('medium_write_next_block', 'Resume article insertion: paste text into the empty draft, then insert one native code block or upload one image (with optional alt text) per call. Set all: true to insert everything and then verify the saved draft in this one call, returning the verification receipt; it stops at the first problem with progress journaled. Without all, call medium_verify_draft after the content is complete. Never replaces existing prose.', {
     package_id: id, all: z.boolean().default(false).describe('Insert every remaining block, then verify the saved draft, in one call')
@@ -28,7 +31,7 @@ export function createServer(workflow = new Workflow()) {
   register('medium_verify_draft', 'Require matching text, native code, all uploaded images, alt text, no markers or save errors; reopen in a separate tab and compare saved content. Returns a receipt valid for 15 minutes.', { package_id: id }, a => workflow.verify(a.package_id), { readOnly: true });
   register('medium_publish', 'Publish only when the user has requested publication. Requires a recent verification receipt and another saved-content check. Stops on ambiguous outcomes to prevent duplicate publishing. Subscriber email notifications default off.', {
     package_id: id, publish: z.literal(true), verification_receipt: z.string().uuid(), notify_subscribers: z.boolean().default(false)
-  }, a => workflow.publish(a.package_id, a.verification_receipt, a.notify_subscribers));
+  }, a => workflow.publish(a.package_id, a.verification_receipt, a.notify_subscribers).finally(() => workflow.disconnect(a.package_id).catch(() => {})));
   register('medium_status', 'Read local progress, saved draft URL, remaining operations, and publish result. No browser access.', { package_id: id }, a => workflow.status(a.package_id), { readOnly: true, external: false });
   register('medium_disconnect', 'Disconnect this package’s named Agent Browser session when work finishes. Leaves the user’s Chrome and draft open.', { package_id: id }, a => workflow.disconnect(a.package_id));
   return server;

@@ -145,3 +145,18 @@ test('advanceAll tells the agent not to rewrite when only verification fails', a
   const fresh = await prepare({ title: 'All fail', markdown_path: join(temp, 'noalt.md') });
   await assert.rejects(wf.advanceAll(fresh.package_id), error => error.code === 'WAIT_FAILED' && /do not write the content again/.test(error.recovery));
 });
+test('draftArticle prepares, creates, writes, verifies and always detaches', async () => {
+  const wf = new Workflow();
+  const calls = [];
+  wf.create = async id => { calls.push('create'); return { package_id: id }; };
+  wf.advanceAll = async id => { calls.push('write+verify'); return { package_id: id, phase: 'verified', verification_receipt: 'r' }; };
+  wf.disconnect = async () => { calls.push('disconnect'); };
+  const out = await wf.draftArticle({ title: 'One call', markdown_path: join(temp, 'noalt.md') });
+  assert.deepEqual(calls, ['create', 'write+verify', 'disconnect']);
+  assert.equal(out.verification_receipt, 'r');
+  const again = await wf.draftArticle({ title: 'One call', markdown_path: join(temp, 'noalt.md') });
+  assert.equal(again.package_id, out.package_id);
+  wf.advanceAll = async () => { throw new WorkflowError('WAIT_FAILED', 'Timed out.'); };
+  await assert.rejects(wf.draftArticle({ title: 'One call', markdown_path: join(temp, 'noalt.md') }), e => e.recovery.includes(out.package_id));
+  assert.equal(calls.at(-1), 'disconnect');
+});

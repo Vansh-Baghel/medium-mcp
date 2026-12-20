@@ -80,16 +80,17 @@ Use medium-publisher to turn ./post/article.md into a Medium draft titled
 System Design, Backend Development, and Scalability. Verify it, but don't publish.
 ```
 
-Behind the scenes the agent runs this sequence:
+The agent makes one call, `medium_draft_article`, which runs the whole pipeline:
 
-1. `medium_prepare` validates the Markdown and images and builds an immutable package. No browser access.
-2. `medium_create_draft` opens one new empty draft in your Chrome.
-3. `medium_write_next_block` with `all: true` pastes the text, inserts every code block and image, then verifies the draft, all in one call. Verification waits for Medium's "Saved" state, reopens the draft in a second tab, and compares it with the package. A match returns a receipt valid for 15 minutes.
-4. `medium_verify_draft` runs that check on its own. Use it after writing one block at a time (without `all`), or to re-check after editing the draft by hand.
-5. `medium_publish` runs only when you ask, with that receipt.
-6. `medium_disconnect` detaches Agent Browser and leaves your Chrome and draft open.
+1. Validates the Markdown and images and builds an immutable package. No browser access yet.
+2. Opens one new draft in your Chrome, or reuses the draft already started for this article.
+3. Pastes the text, then inserts every code block and image in place.
+4. Waits for Medium's "Saved" state, reopens the draft in a second tab, and compares it with your Markdown. A match returns a receipt valid for 15 minutes.
+5. Detaches from Chrome, leaving your browser and the draft open.
 
-`medium_status`, `medium_inspect_draft`, and `medium_resume_draft` help recover after an interruption, such as a closed tab or a restarted browser.
+A typical article takes well under a minute. If anything fails, calling it again with the same article resumes the same draft. `medium_publish` runs only when you ask, with that receipt.
+
+The individual steps (`medium_prepare`, `medium_create_draft`, `medium_write_next_block`, `medium_verify_draft`, `medium_disconnect`) are still exposed for debugging, and `medium_status`, `medium_inspect_draft`, and `medium_resume_draft` help recover after an interruption, such as a closed tab or a restarted browser.
 
 ## Writing Markdown it accepts
 
@@ -118,6 +119,7 @@ Personal writing rules (preferred topics, style) can go in an `AGENTS.local.md` 
 
 | Tool | What it does |
 | --- | --- |
+| `medium_draft_article` | **Main tool.** Markdown to verified draft in one call |
 | `medium_prepare` | Validate Markdown and images, build the package |
 | `medium_create_draft` | Create one empty draft, or reuse the one already journaled |
 | `medium_write_next_block` | Insert the text, then one code block or image per call |

@@ -86,6 +86,7 @@ The agent makes one call, `medium_draft_article`, which runs the whole pipeline:
 2. Opens one new draft in your Chrome, or reuses the draft already started for this article.
 3. Pastes the text, then inserts every code block and image in place.
 4. Waits for Medium's "Saved" state, reopens the draft in a second tab, and compares it with your Markdown. A match returns a receipt valid for 15 minutes.
+5. Opens the draft's publish settings, adds your topics, and unchecks "Notify your subscribers". Medium keeps both on the draft, so you can review it and click Publish yourself, with nothing left to set up.
 A typical article takes well under a minute. If anything fails, calling it again with the same article resumes the same draft. `medium_publish` runs only when you ask, with that receipt.
 
 For several articles, the agent calls `medium_draft_articles` with the whole list. It drafts them one after another over a single Chrome connection, so Chrome asks for remote-debugging permission at most once, and one failed article does not stop the others. All work shares one Agent Browser session, `medium-publisher`, which stays attached between articles until the MCP server stops or `medium_disconnect` is called.
@@ -119,7 +120,7 @@ Personal writing rules (preferred topics, style) can go in an `AGENTS.local.md` 
 
 | Tool | What it does |
 | --- | --- |
-| `medium_draft_article` | **Main tool.** Markdown to verified draft in one call |
+| `medium_draft_article` | **Main tool.** Markdown to verified, ready-to-publish draft (topics set) in one call |
 | `medium_draft_articles` | The same for a list of articles, one after another |
 | `medium_prepare` | Validate Markdown and images, build the package |
 | `medium_create_draft` | Create one empty draft, or reuse the one already journaled |

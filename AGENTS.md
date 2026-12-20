@@ -59,7 +59,7 @@ If an `AGENTS.local.md` file exists next to this one, read it too. It holds the 
 
 ## MCP publishing sequence
 
-Normal path: call `medium_draft_article` once with `title`, an absolute `markdown_path`, and the topics as `tags`. It prepares, creates or reuses the draft, inserts all content, verifies the saved draft. It returns `package_id`, the draft `url`, and the `verification_receipt`. If it fails, call it again with the same article to resume; if only the final check failed, call `medium_verify_draft`. Then call `medium_publish` only if the user asked to publish.
+Normal path: call `medium_draft_article` once with `title`, an absolute `markdown_path`, and the topics as `tags`. It prepares, creates or reuses the draft, inserts all content, verifies the saved draft, then adds the topics and unchecks "Notify your subscribers" on the draft's publish settings page. Medium keeps both on the draft, so the user can review it and click Publish with nothing else to set. It returns `package_id`, the draft `url`, and the `verification_receipt`. If it fails, call it again with the same article to resume; if only the final check failed, call `medium_verify_draft`. Then call `medium_publish` only if the user asked to publish.
 
 For several articles, call `medium_draft_articles` once with the list. Never call the drafting tools in parallel: the server runs one operation at a time and rejects overlaps as `BUSY`. Receipts expire after 15 minutes, so re-run `medium_verify_draft` before publishing an article drafted earlier in a long batch.
 

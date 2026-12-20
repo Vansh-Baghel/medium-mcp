@@ -187,7 +187,9 @@ export class Workflow {
       const state = await journal(id);
       if (state.phase === 'published') return { package_id: id, already_published: true, url: state.publicUrl };
       await this.create(id);
-      return await this.advanceAll(id);
+      const drafted = await this.advanceAll(id);
+      const settings = await this.applySettings(id);
+      return { ...drafted, ...settings, ready_to_publish: true };
     } catch (error) {
       if (error instanceof WorkflowError) error.recovery = `package_id ${id}. ${error.recovery || ''} Calling medium_draft_article again with the same article resumes this draft.`.trim();
       throw error;
@@ -202,6 +204,20 @@ export class Workflow {
       catch (error) { results.push({ title: article.title, ok: false, code: error.code || 'OPERATION_FAILED', message: error.message, recovery: error.recovery }); }
     }
     return { drafted: results.filter(r => r.ok).length, failed: results.filter(r => !r.ok).length, results };
+  }
+  // Sets topics and turns off subscriber emails on the draft's publish settings
+  // page, in a separate tab. Medium keeps both on the unpublished draft, so the
+  // user can review the draft and click Publish without further setup.
+  async applySettings(id, notifySubscribers = false) {
+    const { pkg, state, browser } = await this.context(id);
+    const tab = await browser.newTab(state.url.replace('/edit', '/submission'));
+    try {
+      await browser.waitSettingsPage();
+      const topics = await browser.addTopics(pkg.tags);
+      await browser.setNotify(notifySubscribers);
+      state.topics = topics; await saveJournal(state);
+      return { topics, notify_subscribers: notifySubscribers };
+    } finally { await browser.closeTab(tab.targetId); await browser.focus(state.targetId); }
   }
   async verify(id) {
     const { pkg, state, browser } = await this.context(id);
@@ -244,25 +260,11 @@ export class Workflow {
     const { pkg, state, browser } = await this.context(id);
     assertPublishAllowed(pkg, state, await browser.inspect(), receipt);
     await browser.command(['click', 'button[data-action="show-prepublish"]']);
-    await browser.waitFor(async () => {
-      const snapshot = await browser.command(['snapshot', '-i']);
-      return Object.values(snapshot.refs || {}).some(r => r.role === 'heading' && r.name === 'Story preview');
-    }, 'the publication settings page');
+    await browser.waitSettingsPage();
     const submissionUrl = await browser.evaluate(() => location.href);
     if (!submissionUrl.startsWith(state.url.replace('/edit', '/submission'))) throw new WorkflowError('WRONG_SUBMISSION', 'Unexpected publication settings URL.');
-    for (const tag of pkg.tags) {
-      await browser.command(['fill', await browser.topicInputRef(), tag]);
-      const option = await browser.waitFor(async () => {
-        const snapshot = await browser.command(['snapshot', '-i']);
-        const match = Object.entries(snapshot.refs || {}).find(([, r]) => ['option', 'button'].includes(r.role) && (r.name.toLowerCase() === tag.toLowerCase() || r.name.toLowerCase().startsWith(`${tag.toLowerCase()} (`)));
-        return match && `@${match[0]}`;
-      }, `the ${tag} topic`, 10000);
-      await browser.command(['click', option]);
-    }
-    const snapshot = await browser.command(['snapshot', '-i']);
-    const notify = Object.entries(snapshot.refs || {}).filter(([, r]) => r.role === 'checkbox' && r.name.startsWith('Notify your subscribers'));
-    if (notify.length !== 1) throw new WorkflowError('UI_CHANGED', 'Could not determine the subscriber notification setting.');
-    await browser.command([notifySubscribers ? 'check' : 'uncheck', `@${notify[0][0]}`]);
+    await browser.addTopics(pkg.tags);
+    await browser.setNotify(notifySubscribers);
     // Verify the saved body once more in a separate tab; the submission view is not evidence.
     const verificationTab = await browser.newTab(state.url);
     try {

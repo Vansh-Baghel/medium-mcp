@@ -150,9 +150,11 @@ test('draftArticle prepares, creates, writes and verifies, keeping the browser a
   const calls = [];
   wf.create = async id => { calls.push('create'); return { package_id: id }; };
   wf.advanceAll = async id => { calls.push('write+verify'); return { package_id: id, phase: 'verified', verification_receipt: 'r' }; };
+  wf.applySettings = async () => { calls.push('topics'); return { topics: ['AI'], notify_subscribers: false }; };
   wf.disconnect = async () => { calls.push('disconnect'); };
   const out = await wf.draftArticle({ title: 'One call', markdown_path: join(temp, 'noalt.md') });
-  assert.deepEqual(calls, ['create', 'write+verify']);
+  assert.deepEqual(calls, ['create', 'write+verify', 'topics']);
+  assert.equal(out.ready_to_publish, true);
   assert.equal(out.verification_receipt, 'r');
   const again = await wf.draftArticle({ title: 'One call', markdown_path: join(temp, 'noalt.md') });
   assert.equal(again.package_id, out.package_id);

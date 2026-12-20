@@ -177,5 +177,41 @@ export class AgentBrowser {
     if (matches.length !== 1) throw new WorkflowError('UI_CHANGED', 'Expected one Medium topic input.', 'Inspect the current publication settings; do not guess a topic control.');
     return `@${matches[0][0]}`;
   }
+  async waitSettingsPage() {
+    await this.waitFor(async () => {
+      const snapshot = await this.command(['snapshot', '-i']);
+      return Object.values(snapshot.refs || {}).some(r => r.role === 'heading' && r.name === 'Story preview');
+    }, 'the publication settings page');
+  }
+  async currentTopics() {
+    const snapshot = await this.command(['snapshot', '-i']);
+    return Object.values(snapshot.refs || {}).filter(r => r.role === 'button' && r.name.startsWith('Remove ')).map(r => r.name.slice(7));
+  }
+  // Adds only the topics that are missing, so it is safe to run again on a
+  // draft whose topics were already set while drafting.
+  async addTopics(tags) {
+    const same = (a, b) => a.toLowerCase() === b.toLowerCase();
+    const existing = await this.currentTopics();
+    for (const tag of tags) {
+      if (existing.some(t => same(t, tag))) continue;
+      await this.command(['fill', await this.topicInputRef(), tag]);
+      const option = await this.waitFor(async () => {
+        const snapshot = await this.command(['snapshot', '-i']);
+        const match = Object.entries(snapshot.refs || {}).find(([, r]) => ['option', 'button'].includes(r.role) && (same(r.name, tag) || r.name.toLowerCase().startsWith(`${tag.toLowerCase()} (`)));
+        return match && `@${match[0]}`;
+      }, `the ${tag} topic`, 10000);
+      await this.command(['click', option]);
+    }
+    const topics = await this.currentTopics();
+    const missing = tags.filter(tag => !topics.some(t => same(t, tag)));
+    if (missing.length) throw new WorkflowError('TOPICS_NOT_SET', `Medium did not keep these topics: ${missing.join(', ')}.`, 'Check the spelling against Medium topic names, or add them on the publish settings page.');
+    return topics;
+  }
+  async setNotify(notify) {
+    const snapshot = await this.command(['snapshot', '-i']);
+    const boxes = Object.entries(snapshot.refs || {}).filter(([, r]) => r.role === 'checkbox' && r.name.startsWith('Notify your subscribers'));
+    if (boxes.length !== 1) throw new WorkflowError('UI_CHANGED', 'Could not determine the subscriber notification setting.');
+    await this.command([notify ? 'check' : 'uncheck', `@${boxes[0][0]}`]);
+  }
   async disconnect() { await this.command(['close']); }
 }

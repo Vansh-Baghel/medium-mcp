@@ -4,6 +4,9 @@ import { basename } from 'node:path';
 import { inspectDocument } from './dom.js';
 import { WorkflowError } from './core.js';
 
+export const EDIT_URL = /^https:\/\/medium\.com\/p\/[a-f0-9]+\/edit$/;
+export const NEW_URL = 'https://medium.com/new-story';
+
 export class AgentBrowser {
   constructor(session) { this.session = session; }
   async command(args, input) {
@@ -49,16 +52,21 @@ export class AgentBrowser {
     do { const value = await check(); if (value) return value; await new Promise(r => setTimeout(r, 400)); } while (Date.now() < until);
     throw new WorkflowError('WAIT_FAILED', `Timed out waiting for ${description}.`, 'Inspect the draft; do not repeat a mutation blindly.');
   }
-  async waitEditor() {
+  // Medium keeps a brand-new draft at /new-story until its first content is
+  // entered, then moves it to /p/<id>/edit. allowNew accepts that empty stage.
+  async waitEditor({ allowNew = false } = {}) {
     return this.waitFor(async () => {
       const report = await this.inspect();
       if (report.blocked) throw new WorkflowError('MEDIUM_BLOCKED', 'Medium is blocking the existing Chrome session.');
-      return report.editor && /^https:\/\/medium\.com\/p\/[a-f0-9]+\/edit$/.test(report.url) && report;
+      return report.editor && (EDIT_URL.test(report.url) || (allowNew && report.url === NEW_URL)) && report;
     }, 'the signed-in Medium editor');
   }
-  async guard(url) {
+  async waitDraftUrl() {
+    return this.waitFor(async () => { const url = await this.evaluate(() => location.href); return EDIT_URL.test(url) && url; }, 'Medium to assign the draft URL');
+  }
+  async guard(url, { allowNew = false } = {}) {
     const current = await this.evaluate(() => location.href);
-    if (current !== url || !/^https:\/\/medium\.com\/p\/[a-f0-9]+\/edit$/.test(current)) throw new WorkflowError('WRONG_PAGE', 'Chrome is no longer on the expected draft.', 'Return to the journaled draft before resuming.');
+    if (current !== url || !(EDIT_URL.test(current) || (allowNew && current === NEW_URL))) throw new WorkflowError('WRONG_PAGE', 'Chrome is no longer on the expected draft.', 'Return to the journaled draft before resuming.');
   }
   async paste(selector, text, html) {
     return this.evaluate((selector, text, html) => {

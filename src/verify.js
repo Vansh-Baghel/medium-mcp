@@ -45,7 +45,10 @@ export function compare(pkg, report, state = {}, { partial = false, publicPage =
   return { ok: issues.length === 0, issues, image_count: report.blocks.filter(b => b.kind === 'image').length, code_blocks: report.blocks.filter(b => b.kind === 'code').length };
 }
 export function fingerprint(report) {
-  return digest(JSON.stringify({ title: report.title, blocks: report.blocks.map(({ name, src, ...block }) => block) }));
+  // Medium may serve a different image resolution after a reload, so identify
+  // images by their server ID and aspect ratio instead of rendered pixel size.
+  return digest(JSON.stringify({ title: report.title, blocks: report.blocks.map(({ name, src, width, height, ...block }) =>
+    block.kind === 'image' && width && height ? { ...block, ratio: Math.round((width / height) * 100) / 100 } : block) }));
 }
 export function assertMatch(result) {
   if (!result.ok) throw new WorkflowError('CONTENT_MISMATCH', result.issues.join(' '), 'Inspect the draft. Do not overwrite it or publish until it matches the prepared article.');

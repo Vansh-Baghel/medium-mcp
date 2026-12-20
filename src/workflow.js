@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
-import { AgentBrowser } from './browser.js';
+import { AgentBrowser, EDIT_URL } from './browser.js';
 import { loadPackage } from './prepare.js';
 import { journal, saveJournal, folder, writeJson, WorkflowError } from './core.js';
 import { compare, assertMatch, fingerprint, assertPublishAllowed } from './verify.js';
@@ -14,10 +14,11 @@ export class Workflow {
     await browser.connect();
     if (focus && state.targetId) {
       await browser.focus(state.targetId);
-      if (['creating', 'empty'].includes(state.phase) && !/^https:\/\/medium\.com\/p\/[a-f0-9]+\/edit$/.test(state.url || '')) {
-        const report = await browser.waitEditor(); state.url = report.url; await saveJournal(state);
+      const early = ['creating', 'empty', 'pasting'].includes(state.phase);
+      if (early && !EDIT_URL.test(state.url || '')) {
+        const report = await browser.waitEditor({ allowNew: true }); state.url = report.url; await saveJournal(state);
       }
-      await browser.guard(state.url);
+      await browser.guard(state.url, { allowNew: early });
     }
     return { pkg, state, browser };
   }
@@ -30,15 +31,15 @@ export class Workflow {
     if (state.phase === 'published') return { ...state, message: 'This package was already published.' };
     if (state.targetId) {
       await browser.focus(state.targetId);
-      if (['creating', 'empty'].includes(state.phase) && !/^https:\/\/medium\.com\/p\/[a-f0-9]+\/edit$/.test(state.url || '')) {
-        const report = await browser.waitEditor(); state.url = report.url;
+      if (['creating', 'empty'].includes(state.phase) && !EDIT_URL.test(state.url || '')) {
+        const report = await browser.waitEditor({ allowNew: true }); state.url = report.url;
         if (state.phase === 'creating') {
           if (report.title || report.blocks.length) { await saveJournal(state); throw new WorkflowError('NOT_EMPTY', 'Refusing to overwrite a nonempty editor.'); }
           state.phase = 'empty'; state.completed = {};
         }
         await saveJournal(state);
       }
-      await browser.guard(state.url);
+      await browser.guard(state.url, { allowNew: ['creating', 'empty'].includes(state.phase) });
       return { ...state, next: 'medium_write_next_block' };
     }
     if (state.phase === 'creating') throw new WorkflowError('CREATE_UNCERTAIN', 'Draft creation was interrupted.', 'Use medium_resume_draft with the existing draft URL. Do not create a second draft.');
@@ -47,7 +48,7 @@ export class Workflow {
     const tab = await browser.newTab('https://medium.com/new-story');
     state.targetId = tab.targetId;
     await saveJournal(state);
-    const report = await browser.waitEditor();
+    const report = await browser.waitEditor({ allowNew: true });
     state.url = report.url;
     state.phase = 'empty'; state.completed = {};
     await saveJournal(state);
@@ -89,6 +90,7 @@ export class Workflow {
         await browser.paste('.postArticle-content[contenteditable="true"]', pkg.title, pkg.html);
         report = await browser.waitFor(async () => { const r = await browser.inspect(); return r.title === pkg.title && r; }, 'article paste');
       }
+      if (!EDIT_URL.test(state.url || '')) { state.url = await browser.waitDraftUrl(); await saveJournal(state); }
       assertMatch(compare(pkg, report, state, { partial: true }));
       state.phase = 'writing'; await saveJournal(state);
       return { package_id: id, phase: 'writing', inserted: 'article text', remaining: pkg.codes.length + pkg.images.length };

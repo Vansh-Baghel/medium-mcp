@@ -1,5 +1,7 @@
 # medium-mcp
 
+![An AI agent filling a Medium draft with text, a native code block and images, then verifying it](docs/demo.gif)
+
 An MCP server that lets an AI agent (Claude Code, Codex, Claude Desktop, Cursor, and other MCP clients) turn a local Markdown file into a real Medium draft, verify it, and publish it when you say so.
 
 Medium stopped issuing API integration tokens, so this server drives the Medium editor in **your own signed-in Chrome** through [Agent Browser](https://github.com/vercel-labs/agent-browser). It never asks for your password, never copies cookies, and never touches Medium's private HTTP endpoints.

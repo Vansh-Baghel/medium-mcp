@@ -1,5 +1,142 @@
-# medium-publisher-mcp
+# medium-mcp
 
-Agent instructions are maintained in [AGENTS.md](AGENTS.md). Agents must read that file before using this MCP server. It is the source of truth for browser setup, article preparation, the Medium draft and publication workflow, five-topic validation, recovery behavior, and disconnecting the browser session.
+An MCP server that lets an AI agent (Claude Code, Codex, Claude Desktop, Cursor, and other MCP clients) turn a local Markdown file into a real Medium draft, verify it, and publish it when you say so.
 
-Tool contracts are in [CONTRACT.md](CONTRACT.md).
+Medium stopped issuing API integration tokens, so this server drives the Medium editor in **your own signed-in Chrome** through [Agent Browser](https://github.com/vercel-labs/agent-browser). It never asks for your password, never copies cookies, and never touches Medium's private HTTP endpoints.
+
+## Why it exists
+
+Pasting an article into Medium by hand is slow and fragile. Code blocks lose indentation, images need uploading one by one, and it is easy to publish a half-saved draft. This server handles all of that and checks its own work:
+
+- **Native code blocks** with whitespace preserved byte for byte
+- **Local image uploads** (PNG, JPEG, GIF, WebP) inserted in the right place
+- **Up to five Medium topics** set from the tool call
+- **Persistence verification**: the draft is reopened in a separate tab and compared with your source before publishing is allowed
+- **No duplicates**: every step is journaled, so retries resume instead of creating a second draft, uploading an image twice, or publishing twice
+- **Publishing requires explicit intent** (`publish: true`) plus a fresh verification receipt; subscriber emails are off by default
+
+## Requirements
+
+- Node.js 22 or newer
+- [Agent Browser](https://github.com/vercel-labs/agent-browser) installed (`npm i -g agent-browser`)
+- Google Chrome, already signed in to Medium, with remote debugging enabled so Agent Browser can attach to it
+
+Check that Agent Browser can see your Chrome before going further:
+
+```sh
+agent-browser --auto-connect tab list
+```
+
+If it lists your open tabs, you are ready. If not, run `agent-browser doctor`.
+
+## Install
+
+```sh
+git clone https://github.com/Vansh-Baghel/medium-mcp.git
+cd medium-mcp
+npm ci --ignore-scripts
+npm test
+```
+
+## Add it to your MCP client
+
+Replace `/absolute/path/to/medium-mcp` with where you cloned the repo. Set `AGENT_BROWSER_BIN` only if `agent-browser` is not on the `PATH` your client sees (find it with `which agent-browser`).
+
+**Claude Code**
+
+```sh
+claude mcp add medium-publisher -- node /absolute/path/to/medium-mcp/src/server.js
+```
+
+**Codex CLI**
+
+```sh
+codex mcp add medium-publisher -- node /absolute/path/to/medium-mcp/src/server.js
+```
+
+**Claude Desktop, Cursor, and other JSON-configured clients**
+
+```json
+{
+  "mcpServers": {
+    "medium-publisher": {
+      "command": "node",
+      "args": ["/absolute/path/to/medium-mcp/src/server.js"],
+      "env": { "AGENT_BROWSER_BIN": "/opt/homebrew/bin/agent-browser" }
+    }
+  }
+}
+```
+
+## Usage
+
+Write your article as Markdown next to its images, then ask your agent something like:
+
+```text
+Use medium-publisher to turn ./post/article.md into a Medium draft titled
+"Understanding Database Indexes" with the topics PostgreSQL, Databases,
+System Design, Backend Development, and Scalability. Verify it, but don't publish.
+```
+
+Behind the scenes the agent runs this sequence:
+
+1. `medium_prepare` validates the Markdown and images and builds an immutable package with an HTML preview. No browser access.
+2. `medium_create_draft` opens one new empty draft in your Chrome.
+3. `medium_write_next_block` pastes the text, then inserts one code block or image per call until nothing remains.
+4. `medium_verify_draft` waits for Medium's "Saved" state, reopens the draft in a second tab, and compares it with the package. A match returns a receipt valid for 15 minutes.
+5. `medium_publish` runs only when you ask, with that receipt.
+6. `medium_disconnect` detaches Agent Browser and leaves your Chrome and draft open.
+
+`medium_status`, `medium_inspect_draft`, and `medium_resume_draft` help recover after an interruption, such as a closed tab or a restarted browser.
+
+## Writing Markdown it accepts
+
+Supported: paragraphs, `##` to `####` headings, bold, italics, inline code, links, flat ordered and unordered lists, fenced code blocks, and images that sit alone in their own paragraph:
+
+```md
+![Request flow through the cache](images/cache-flow.png)
+```
+
+Not supported: tables, block quotes, nested lists, horizontal rules, raw HTML, remote image URLs, and images inside paragraphs or lists. The title is passed separately, so the body should not start with a `#` heading. Unsupported content fails during preparation instead of being silently dropped.
+
+## Tools
+
+| Tool | What it does |
+| --- | --- |
+| `medium_prepare` | Validate Markdown and images, build the package and preview |
+| `medium_create_draft` | Create one empty draft, or reuse the one already journaled |
+| `medium_write_next_block` | Insert the text, then one code block or image per call |
+| `medium_inspect_draft` | Compare the open draft with the package |
+| `medium_verify_draft` | Confirm the saved draft matches and issue a publish receipt |
+| `medium_publish` | Publish with a valid receipt and `publish: true` |
+| `medium_resume_draft` | Reconnect to an existing draft after a restart |
+| `medium_status` | Show local progress and the draft URL |
+| `medium_disconnect` | Detach the browser session |
+
+Full tool contracts are in [CONTRACT.md](CONTRACT.md). The step-by-step runbook agents follow, including error recovery, is in [AGENTS.md](AGENTS.md).
+
+## Configuration
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `AGENT_BROWSER_BIN` | `agent-browser` | Path to the Agent Browser binary |
+| `MEDIUM_PUBLISHER_STATE` | `~/.local/share/medium-publisher-mcp` | Where packages and journals are stored |
+
+## Without an MCP client
+
+A small CLI calls the same tools directly:
+
+```sh
+node src/cli.js list
+node src/cli.js medium_prepare /absolute/path/arguments.json
+```
+
+`node test/live-smoke.js` creates and verifies an unpublished test draft in your account. It never publishes.
+
+## Limitations
+
+This automates Medium's web editor, so a Medium UI change can break it until the selectors are updated. When the server sees something unexpected it stops with a clear error code (for example `UI_CHANGED` or `UPLOAD_UNCERTAIN`) rather than guessing. It is an unofficial tool, not affiliated with Medium; use it on your own account and within Medium's terms.
+
+## Contributing
+
+Issues and pull requests are welcome, especially fixes for Medium editor changes. Please run `npm test` before opening a PR.

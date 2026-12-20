@@ -157,13 +157,22 @@ export class Workflow {
   }
   // Runs the same single-step advance repeatedly, so every per-block check and
   // journal write still applies. A failure stops the loop where it happened.
+  // When the content is complete it also runs verify, so one call writes and checks.
   async advanceAll(id) {
     const pkg = await loadPackage(id);
     const steps = [];
     for (let i = 0; i < pkg.codes.length + pkg.images.length + 3; i++) {
       const result = await this.advance(id);
       if (result.inserted) steps.push(result.inserted);
-      if (result.phase === 'content_complete') return { package_id: id, phase: 'content_complete', inserted: steps, next: 'medium_verify_draft' };
+      if (result.phase === 'content_complete') {
+        try {
+          const verified = await this.verify(id);
+          return { ...verified, phase: 'verified', inserted: steps };
+        } catch (error) {
+          if (error instanceof WorkflowError) error.recovery = `All content was inserted, but the saved-draft check failed. ${error.recovery || ''} Run medium_verify_draft to check again; do not write the content again.`.trim();
+          throw error;
+        }
+      }
     }
     throw new WorkflowError('STATE_MISMATCH', 'Insertion did not finish in the expected number of steps.', 'Call medium_status and inspect the draft.');
   }

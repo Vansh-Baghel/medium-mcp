@@ -84,8 +84,8 @@ Behind the scenes the agent runs this sequence:
 
 1. `medium_prepare` validates the Markdown and images and builds an immutable package. No browser access.
 2. `medium_create_draft` opens one new empty draft in your Chrome.
-3. `medium_write_next_block` with `all: true` pastes the text and inserts every code block and image in one call. Without `all`, it does one block per call.
-4. `medium_verify_draft` waits for Medium's "Saved" state, reopens the draft in a second tab, and compares it with the package. A match returns a receipt valid for 15 minutes.
+3. `medium_write_next_block` with `all: true` pastes the text, inserts every code block and image, then verifies the draft, all in one call. Verification waits for Medium's "Saved" state, reopens the draft in a second tab, and compares it with the package. A match returns a receipt valid for 15 minutes.
+4. `medium_verify_draft` runs that check on its own. Use it after writing one block at a time (without `all`), or to re-check after editing the draft by hand.
 5. `medium_publish` runs only when you ask, with that receipt.
 6. `medium_disconnect` detaches Agent Browser and leaves your Chrome and draft open.
 

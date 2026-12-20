@@ -84,7 +84,7 @@ If the tool reports a timeout during creation, call `medium_status` and inspect 
 
 ### 3. Write the article incrementally
 
-Call `medium_write_next_block` with `all: true` to insert everything in one call. It stops at the first problem with progress journaled; calling it again resumes. Without `all`, call it repeatedly until it reports `content_complete`.
+Call `medium_write_next_block` with `all: true` to insert everything and verify the saved draft in one call; it returns the `verification_receipt`. It stops at the first problem with progress journaled; calling it again resumes. If only the final check fails, call `medium_verify_draft` instead of writing again. Without `all`, call it repeatedly until it reports `content_complete`.
 
 The first call pastes the prose into the empty editor. Later calls perform exactly one mutation at a time: either one native Medium code block or one uploaded image with its alt text. The workflow journals progress before each external mutation and checks the result afterward.
 
@@ -104,7 +104,7 @@ Medium UI details that matter:
 
 ### 4. Verify saved persistence
 
-Call `medium_verify_draft` only after all blocks are complete.
+With `all: true`, verification already ran and returned the receipt. Otherwise call `medium_verify_draft` after all blocks are complete.
 
 Verification requires all of the following:
 
@@ -126,7 +126,7 @@ Creating or verifying a draft does not authorize publication. Call `medium_publi
 {
   "package_id": "<package_id>",
   "publish": true,
-  "verification_receipt": "<receipt from medium_verify_draft>",
+  "verification_receipt": "<receipt from medium_write_next_block (all: true) or medium_verify_draft>",
   "notify_subscribers": false
 }
 ```

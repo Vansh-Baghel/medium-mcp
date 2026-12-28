@@ -7,6 +7,17 @@ import { digest, prose, codeText, folder, writeJson, readJson, WorkflowError } f
 const fail = message => { throw new WorkflowError('INVALID_ARTICLE', message); };
 const escape = text => text.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+const IMAGE_HELP = 'Save the image next to the article and write it as ![description](images/photo.png), alone in its own paragraph. Put angle brackets around paths with spaces: ![description](<my photo.png>). Do not replace the image with a link. To show image syntax as text, wrap it in backticks.';
+
+// Image syntax the parser did not recognize would otherwise be pasted into Medium as prose.
+function rejectUnparsedImages(token) {
+  if (token.type !== 'inline') return;
+  const text = token.children.map(child => child.type === 'text' ? child.content : /break$/.test(child.type) ? '\n' : ' ').join('');
+  const found = text.match(/<img\b[^\n]*|!\[\[[^\n]*|!\[[^\]]*\]\s*[([][^\n]*/i)
+    || text.trim().match(/^(?:https?:\/\/|\.{0,2}\/)?\S+\.(?:png|jpe?g|gif|webp|svg|avif)(?:\?\S*)?$/i);
+  if (found) fail(`This image would be pasted as plain text: ${found[0].trim().slice(0, 120)}. ${IMAGE_HELP}`);
+}
+
 export async function prepare({ title, markdown_path, tags = [] }) {
   const sourcePath = resolve(markdown_path);
   const source = await readFile(sourcePath, 'utf8');
@@ -27,6 +38,7 @@ export async function prepare({ title, markdown_path, tags = [] }) {
       token.meta = { marker: `MEDIUM_SLOT_CODE_${codes.length}` };
       codes.push({ marker: token.meta.marker, text: codeText(token.content), language: token.info.trim().split(/\s+/)[0] || '' });
     }
+    rejectUnparsedImages(token);
     const images = token.children?.filter(child => child.type === 'image') || [];
     if (!images.length) continue;
     if (token.level !== 1 || token.children.filter(child => child.type === 'image' || (child.type !== 'softbreak' && child.content?.trim() !== '')).length !== 1 || images.length !== 1) fail('Each image must be alone in its own paragraph, outside lists.');
@@ -35,7 +47,7 @@ export async function prepare({ title, markdown_path, tags = [] }) {
     // Alt text is optional (user preference); when present it must fit Medium's 500-character limit.
     if (alt.length > 500) fail('Image alt text must be at most 500 characters.');
     const src = decodeURIComponent(image.attrGet('src'));
-    if (/^[a-z]+:|^\/\//i.test(src)) fail('Use local image files. Remote image links are not uploaded reliably by Medium.');
+    if (/^[a-z]+:|^\/\//i.test(src)) fail(`Remote images are not supported: ${src.slice(0, 120)}. ${IMAGE_HELP}`);
     const file = resolve(dirname(sourcePath), src);
     const bytes = await readFile(file);
     if (!bytes.length || bytes.length > 20000000) fail(`Image must be between 1 byte and 20 MB: ${src}`);

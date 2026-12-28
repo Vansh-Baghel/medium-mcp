@@ -104,7 +104,7 @@ Supported: paragraphs, `##` to `####` headings, bold, italics, inline code, link
 
 Alt text is optional, so `![](images/cache-flow.png)` works too.
 
-Not supported: tables, block quotes, nested lists, horizontal rules, raw HTML, remote image URLs, and images inside paragraphs or lists. The title is passed separately, so the body should not start with a `#` heading. Unsupported content fails during preparation instead of being silently dropped.
+Not supported: tables, block quotes, nested lists, horizontal rules, raw HTML, remote image URLs, and images inside paragraphs or lists. The title is passed separately, so the body should not start with a `#` heading. Unsupported content fails during preparation instead of being silently dropped. That includes other image styles, such as HTML `<img>` tags, Obsidian `![[image.png]]` embeds and bare image URLs.
 
 ## Agent skill (optional)
 

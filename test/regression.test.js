@@ -114,6 +114,20 @@ test('preflight rejects overlong alt, remote image URLs, nested layouts and miss
     await assert.rejects(prepare({ title: 'Invalid', markdown_path: join(temp, 'bad.md') }));
   }
 });
+test('image syntax that would be pasted as text is rejected', async () => {
+  const bad = ['<img src="https://example.com/a.png" alt="A">', '<img\nsrc="a.png">', '![[a.png]]', 'Text ![[a.png]] more', '- ![[a.png]]', '![A](my a.png)', '![A][missing]', 'https://example.com/a.png', 'images/a.png'];
+  for (const text of bad) {
+    await writeFile(join(temp, 'image-text.md'), `Intro.\n\n${text}\n\nEnd.`);
+    await assert.rejects(prepare({ title: 'Image text', markdown_path: join(temp, 'image-text.md') }), e => e.code === 'INVALID_ARTICLE' && /pasted as plain text/.test(e.message), text);
+  }
+});
+test('image syntax inside code and ordinary mentions of image files are accepted', async () => {
+  const good = ['Use `<img src="a.png">` or `![[a.png]]`.', '```html\n<img src="a.png">\n```', 'Open logo.png in an editor.', 'Wow![1]', '[Full size](https://example.com/a.png)'];
+  for (const text of good) {
+    await writeFile(join(temp, 'image-code.md'), `Intro.\n\n${text}\n\nEnd.`);
+    await prepare({ title: 'Image code', markdown_path: join(temp, 'image-code.md') });
+  }
+});
 test('images without alt text are accepted', async () => {
   await writeFile(join(temp, 'noalt.md'), 'Intro\n\n![](diagram.png)');
   const ok = await prepare({ title: 'No alt', markdown_path: join(temp, 'noalt.md') });

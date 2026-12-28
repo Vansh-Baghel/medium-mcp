@@ -11,7 +11,7 @@ Medium stopped issuing API integration tokens, so this server drives the Medium 
 Pasting an article into Medium by hand is slow and fragile. Code blocks lose indentation, images need uploading one by one, and it is easy to publish a half-saved draft. This server handles all of that and checks its own work:
 
 - **Native code blocks** with whitespace preserved byte for byte
-- **Local image uploads** (PNG, JPEG, GIF, WebP) inserted in the right place
+- **Image uploads** (PNG, JPEG, GIF, WebP) from local files or `https://` links, inserted in the right place
 - **Up to five Medium topics** set from the tool call
 - **Persistence verification**: the draft is reopened in a separate tab and compared with your source before publishing is allowed
 - **No duplicates**: every step is journaled, so retries resume instead of creating a second draft, uploading an image twice, or publishing twice
@@ -104,7 +104,9 @@ Supported: paragraphs, `##` to `####` headings, bold, italics, inline code, link
 
 Alt text is optional, so `![](images/cache-flow.png)` works too.
 
-Not supported: tables, block quotes, nested lists, horizontal rules, raw HTML, remote image URLs, and images inside paragraphs or lists. The title is passed separately, so the body should not start with a `#` heading. Unsupported content fails during preparation instead of being silently dropped. That includes other image styles, such as HTML `<img>` tags, Obsidian `![[image.png]]` embeds and bare image URLs.
+Web images work the same way: `![Request flow](https://example.com/cache-flow.png)`. The image is downloaded while the article is prepared, then uploaded to Medium like a local file. Links must be public `https://` addresses that need no login, and each image can be up to 20 MB.
+
+Not supported: tables, block quotes, nested lists, horizontal rules, raw HTML, and images inside paragraphs or lists. The title is passed separately, so the body should not start with a `#` heading. Unsupported content fails during preparation instead of being silently dropped. That includes other image styles, such as HTML `<img>` tags, Obsidian `![[image.png]]` embeds and bare image URLs.
 
 ## Agent skill (optional)
 

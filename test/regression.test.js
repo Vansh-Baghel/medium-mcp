@@ -108,8 +108,8 @@ test('ambiguous creation cannot create duplicate drafts', async () => {
 test('cross-process lock rejects overlapping operations', async () => {
   await exclusive(async () => { await assert.rejects(exclusive(async () => {}), { code: 'BUSY' }); });
 });
-test('preflight rejects overlong alt, remote image URLs, nested layouts and missing files', async () => {
-  for (const source of [`![${'a'.repeat(501)}](diagram.png)`, '![Alt](https://example.com/image.png)', '![Alt](missing.png)', '## Heading\n\n| a | b |\n|---|---|\n| 1 | 2 |', '- outer\n  - inner', 'Text ![Alt](diagram.png)']) {
+test('preflight rejects overlong alt, unsupported image links, nested layouts and missing files', async () => {
+  for (const source of [`![${'a'.repeat(501)}](diagram.png)`, '![Alt](ftp://example.com/image.png)', '![Alt](//example.com/image.png)', '![Alt](missing.png)', '## Heading\n\n| a | b |\n|---|---|\n| 1 | 2 |', '- outer\n  - inner', 'Text ![Alt](diagram.png)']) {
     await writeFile(join(temp, 'bad.md'), source);
     await assert.rejects(prepare({ title: 'Invalid', markdown_path: join(temp, 'bad.md') }));
   }

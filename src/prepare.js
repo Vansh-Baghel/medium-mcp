@@ -1,13 +1,22 @@
 import MarkdownIt from 'markdown-it';
 import { parseHTML } from 'linkedom';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
-import { resolve, dirname, join, extname } from 'node:path';
+import { resolve, dirname, join } from 'node:path';
 import { digest, prose, codeText, folder, writeJson, readJson, WorkflowError } from './core.js';
+import { downloadImage, MAX_IMAGE_BYTES } from './remote-image.js';
 
 const fail = message => { throw new WorkflowError('INVALID_ARTICLE', message); };
 const escape = text => text.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-const IMAGE_HELP = 'Save the image next to the article and write it as ![description](images/photo.png), alone in its own paragraph. Put angle brackets around paths with spaces: ![description](<my photo.png>). Do not replace the image with a link. To show image syntax as text, wrap it in backticks.';
+const IMAGE_HELP = 'Write it as ![description](images/photo.png) for a file next to the article, or ![description](https://example.com/photo.png) for a web image, alone in its own paragraph. Put angle brackets around paths with spaces: ![description](<my photo.png>). Do not replace the image with a link. To show image syntax as text, wrap it in backticks.';
+
+// Trust the content, not the name: web links often have a missing or misleading extension.
+function imageType(bytes) {
+  if (bytes.subarray(0, 8).equals(Buffer.from([137,80,78,71,13,10,26,10]))) return { mime: 'image/png', ext: '.png' };
+  if (bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255) return { mime: 'image/jpeg', ext: '.jpg' };
+  if (/^GIF8[79]a/.test(bytes.toString('latin1', 0, 6))) return { mime: 'image/gif', ext: '.gif' };
+  if (bytes.toString('latin1', 0, 4) === 'RIFF' && bytes.toString('latin1', 8, 12) === 'WEBP') return { mime: 'image/webp', ext: '.webp' };
+}
 
 // Image syntax the parser did not recognize would otherwise be pasted into Medium as prose.
 function rejectUnparsedImages(token) {
@@ -18,7 +27,7 @@ function rejectUnparsedImages(token) {
   if (found) fail(`This image would be pasted as plain text: ${found[0].trim().slice(0, 120)}. ${IMAGE_HELP}`);
 }
 
-export async function prepare({ title, markdown_path, tags = [] }) {
+export async function prepare({ title, markdown_path, tags = [] }, { download = downloadImage } = {}) {
   const sourcePath = resolve(markdown_path);
   const source = await readFile(sourcePath, 'utf8');
   if (source.length > 500000 || !source.trim()) fail('Article must contain text and be smaller than 500 KB.');
@@ -46,17 +55,16 @@ export async function prepare({ title, markdown_path, tags = [] }) {
     const alt = prose(image.content);
     // Alt text is optional (user preference); when present it must fit Medium's 500-character limit.
     if (alt.length > 500) fail('Image alt text must be at most 500 characters.');
-    const src = decodeURIComponent(image.attrGet('src'));
-    if (/^[a-z]+:|^\/\//i.test(src)) fail(`Remote images are not supported: ${src.slice(0, 120)}. ${IMAGE_HELP}`);
-    const file = resolve(dirname(sourcePath), src);
-    const bytes = await readFile(file);
-    if (!bytes.length || bytes.length > 20000000) fail(`Image must be between 1 byte and 20 MB: ${src}`);
-    const ext = extname(file).toLowerCase();
-    const mime = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp' }[ext];
-    const valid = mime === 'image/png' ? bytes.subarray(0, 8).equals(Buffer.from([137,80,78,71,13,10,26,10])) : mime === 'image/jpeg' ? bytes[0] === 255 && bytes[1] === 216 : mime === 'image/gif' ? /^GIF8[79]a/.test(bytes.toString('ascii', 0, 6)) : mime === 'image/webp' ? bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP' : false;
-    if (!valid) fail(`Unsupported or invalid image file: ${src}`);
+    const link = image.attrGet('src');
+    const remote = /^https?:\/\//i.test(link);
+    if (!remote && /^[a-z]+:|^\/\//i.test(link)) fail(`Unsupported image link: ${link.slice(0, 120)}. ${IMAGE_HELP}`);
+    const src = remote ? link : decodeURIComponent(link);
+    const bytes = remote ? await download(link) : await readFile(resolve(dirname(sourcePath), src));
+    if (!bytes.length || bytes.length > MAX_IMAGE_BYTES) fail(`Image must be between 1 byte and 20 MB: ${src}`);
+    const type = imageType(bytes);
+    if (!type) fail(`Not a PNG, JPEG, GIF or WebP image: ${src}`);
     image.meta = { marker: `MEDIUM_SLOT_IMAGE_${assets.length}` };
-    assets.push({ marker: image.meta.marker, alt, mime, hash: digest(bytes), ext, bytes });
+    assets.push({ marker: image.meta.marker, alt, mime: type.mime, hash: digest(bytes), ext: type.ext, bytes });
   }
   md.renderer.rules.fence = md.renderer.rules.code_block = (ts, i) => `<p>${ts[i].meta.marker}</p>\n`;
   md.renderer.rules.image = (ts, i) => ts[i].meta.marker;

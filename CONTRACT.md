@@ -18,6 +18,6 @@ All tools share one Agent Browser session (`medium-publisher` by default), so Ch
 
 All tools return JSON inside MCP text content. Failures set `isError: true` and return an error code, a human-readable message, and recovery advice when available. Browser operations are serialized. No arbitrary JavaScript execution or generic destructive editor tool is exposed.
 
-Supported Markdown includes paragraphs, headings, emphasis, inline code, links, ordered and unordered lists, fenced code, and standalone local images. Unsupported layouts fail preparation instead of silently losing content. Code is compared with whitespace preserved; prose is compared with whitespace normalized. Images are compared in order with dimensions, loading, server image identity, and alt text.
+Supported Markdown includes paragraphs, headings, emphasis, inline code, links, ordered and unordered lists, fenced code, and standalone images. Images are local files or public `https://` links, which are downloaded during preparation without cookies; links to private network addresses are refused. Unsupported layouts fail preparation instead of silently losing content. Code is compared with whitespace preserved; prose is compared with whitespace normalized. Images are compared in order with dimensions, loading, server image identity, and alt text.
 
 Publishing a new blog is a separate operation from preparing a draft. Authorization to build or test this tool does not publish a story.

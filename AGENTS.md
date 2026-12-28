@@ -27,7 +27,7 @@ Prepare a local Markdown file and any original local image files before calling 
 
 Alt text is optional. Follow the user's preference: add it when they want it, and leave `![](path)` empty otherwise. When present it must be at most 500 characters.
 
-Supported Markdown is paragraphs, headings, emphasis, inline code, links, ordered lists, unordered lists, fenced code blocks, and standalone local images. Do not use Markdown tables, block quotes, nested lists, horizontal rules, raw HTML blocks, remote image URLs, or images embedded inside paragraphs or lists. A standalone image must look like this:
+Supported Markdown is paragraphs, headings, emphasis, inline code, links, ordered lists, unordered lists, fenced code blocks, and standalone images, either local files or public `https://` links. Do not use Markdown tables, block quotes, nested lists, horizontal rules, raw HTML blocks, or images embedded inside paragraphs or lists. A standalone image must look like this:
 
 ```md
 ![](assets/diagram.png)
